@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
 import {BookOpen,Users,CheckCircle2,XCircle,PauseCircle,CalendarDays,Clock3,Search,RefreshCw,ClipboardCheck,History,RotateCcw,AlertCircle,LogOut} from 'lucide-react';
+import {groupByClass,formatClassDays,formatClassTime} from '@/lib/class-groups';
 import {adminRequest} from '@/lib/admin-api';
 import {teacherRequest} from '@/lib/teacher-api';
 import {Button} from '@/components/ui/button';
@@ -19,17 +20,7 @@ export default function AttendanceBoard({admin=false,teacherName,onLogout,loggin
  async function mark(member:Member,status:string){if(busy)return;setBusy(true);setError('');setMessage('');try{await request(`${prefix}/students/${member.id}/attendance`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({classDate:date,status,revision:member.attendanceRevision})});setMessage(`${member.name}님의 출석 기록을 저장했습니다. 수강권 횟수는 변경하지 않았습니다.`);await load();}catch(e){setError(e instanceof Error?e.message:'저장하지 못했습니다.');}finally{setBusy(false);}}
  async function openHistory(id:string){setError('');try{setHistory(await request(`${prefix}/students/${id}/attendance`));}catch(e){setError(e instanceof Error?e.message:'기록을 불러오지 못했습니다.');}}
  const shown=students.filter(s=>[s.name,s.className].some(x=>x?.includes(query))),shownHolds=holds.filter(h=>(!dateOnly||h.classDate===date)&&(!query||h.name.includes(query)));
- const classGroups=new Map<string,{key:string;title:string;course:string|null;days:string;time:string;students:Member[]}>();
- for(const member of shown){
-  const title=(member.className||member.course||'반 미지정').trim();
-  const days=member.classDays?member.classDays.split(/[,\/·\s]+/).filter(Boolean).sort((a,b)=>['월','화','수','목','금','토','일'].indexOf(a)-['월','화','수','목','금','토','일'].indexOf(b)).join(','):'요일 확인 필요';
-  const match=String(member.classTime||'').trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  const time=match?`${match[1].padStart(2,'0')}:${match[2]}`:member.classTime||'시간 확인 필요';
-  const key=JSON.stringify([member.course||'',title,days,time]);
-  if(!classGroups.has(key))classGroups.set(key,{key,title,course:member.course,days,time,students:[]});
-  classGroups.get(key)!.students.push(member);
- }
- const grouped=[...classGroups.values()].sort((a,b)=>`${a.title} ${a.days} ${a.time}`.localeCompare(`${b.title} ${b.days} ${b.time}`,'ko'));
+ const grouped=groupByClass(shown);
  const presentToday=students.filter(s=>s.dateStatus==='present').length;
  const absentToday=students.filter(s=>s.dateStatus==='absent').length;
  const holdToday=students.filter(s=>s.dateStatus==='hold').length;
@@ -57,7 +48,7 @@ export default function AttendanceBoard({admin=false,teacherName,onLogout,loggin
   </CardContent></Card>
   {error&&<p role="alert" className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700"><AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />{error}</p>}{message&&<p role="status" className="flex items-start gap-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm text-emerald-800"><CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />{message}</p>}
   {tab==='attendance'&&<>
-   <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground" data-testid="class-group-count">반별 출석부 {grouped.length}개 · 반명과 수업 요일·시간으로 구분합니다.</p><span className="text-sm text-muted-foreground">{shown.length}명 표시 중</span></div>
+   <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground" data-testid="class-group-count">반별 출석부 {grouped.length}개 · 같은 반은 함께 표시하고, 일정은 학생별로 확인합니다.</p><span className="text-sm text-muted-foreground">{shown.length}명 표시 중</span></div>
    {date>today&&<p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">미래 날짜의 홀딩은 볼 수 있으며, 출석은 수업 당일 이후에 기록할 수 있습니다.</p>}
    <div className="space-y-6">{grouped.map(group=><section key={group.key} data-testid="attendance-class-section" className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm" aria-label={`${group.title} ${group.days} ${group.time} 출석부`}>
     <div className="border-b border-border/70 bg-gradient-to-r from-primary/5 to-card px-4 py-4 md:px-5 flex flex-wrap items-center justify-between gap-4">
@@ -65,10 +56,11 @@ export default function AttendanceBoard({admin=false,teacherName,onLogout,loggin
      <div className="flex flex-wrap items-center gap-2 text-sm"><span className="rounded-full bg-card px-3 py-1.5 font-semibold border border-border/60">{group.students.length}명</span><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">출석 {group.students.filter(s=>s.dateStatus==='present').length}</span><span className="rounded-full bg-rose-50 px-2.5 py-1 text-rose-700">결석 {group.students.filter(s=>s.dateStatus==='absent').length}</span><span className="rounded-full bg-amber-50 px-2.5 py-1 text-amber-700">홀딩 {group.students.filter(s=>s.dateStatus==='hold').length}</span></div>
     </div>
     <div className="max-w-full overflow-x-auto" data-testid="attendance-table-scroll">
-     <table className="w-full min-w-[1100px] border-collapse text-sm" data-testid="attendance-table">
+     <table className="w-full min-w-[1250px] border-collapse text-sm" data-testid="attendance-table">
       <caption className="sr-only">{date} {group.title} {group.days} {group.time} 출석부</caption>
       <thead className="bg-muted/40 text-muted-foreground"><tr className="border-b border-border/60 text-left">
        <th scope="col" className="sticky left-0 z-20 min-w-[120px] bg-muted px-4 py-3.5 font-semibold border-r border-border/60">학생 이름</th>
+       <th scope="col" className="px-4 py-3.5 font-semibold">수업 요일·시간</th>
        <th scope="col" className="px-3 py-3.5 font-semibold text-center">선택일 출결</th>
        <th scope="col" className="px-4 py-3.5 font-semibold text-center">누적 출석률</th>
        <th scope="col" className="px-3 py-3.5 font-semibold text-center">누적 결석</th>
@@ -79,6 +71,7 @@ export default function AttendanceBoard({admin=false,teacherName,onLogout,loggin
       </tr></thead>
       <tbody className="divide-y divide-border/60">{group.students.map(s=><tr key={s.id} data-member-id={s.id} className="group even:bg-muted/10 hover:bg-primary/[0.025] transition-colors">
        <th scope="row" className="sticky left-0 z-10 bg-card group-hover:bg-muted min-w-[120px] border-r border-border/60 px-4 py-4 text-left align-middle font-semibold whitespace-nowrap">{s.name}{admin&&<div className="font-normal text-muted-foreground mt-1">{s.teachers||'담당 미지정'}</div>}</th>
+       <td className="px-4 py-4 align-middle whitespace-nowrap text-muted-foreground" data-testid="student-class-schedule"><p className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{formatClassDays(s.classDays)}</p><p className="flex items-center gap-1.5 mt-1.5"><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{formatClassTime(s.classTime)}</p></td>
        <td className="px-3 py-4 text-center align-middle"><span className={`inline-block whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium ${s.dateStatus==='present'?'bg-emerald-50 text-emerald-700':s.dateStatus==='absent'?'bg-rose-50 text-rose-700':s.dateStatus==='hold'?'bg-amber-50 text-amber-700':'bg-muted text-muted-foreground'}`}>{names[s.dateStatus]}</span></td>
        <td className="px-4 py-4 text-center align-middle whitespace-nowrap"><strong className="text-base tabular-nums" data-testid="paid-attendance-rate">{s.attendance.rate===null?'확인 필요':s.attendance.rate+'%'}</strong>{s.attendance.rate!==null&&<div className="mx-auto mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${s.name} 누적 출석률`} aria-valuenow={s.attendance.rate} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-primary" style={{width:`${s.attendance.rate}%`}} /></div>}<div className="text-muted-foreground mt-1.5">사용 {s.attendance.used??'—'} / 결제 {s.paidCount??'—'}회</div></td>
        <td className="px-3 py-4 text-center align-middle whitespace-nowrap"><strong className={`inline-flex rounded-lg px-2.5 py-1 text-base tabular-nums ${s.attendance.absent>0?'bg-rose-50 text-rose-700':'text-muted-foreground'}`} data-testid="absence-count">{s.attendance.absent}회</strong></td>

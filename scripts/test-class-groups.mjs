@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {groupByClass,formatClassDays,formatClassTime} from '../artifacts/the-box-hub/src/lib/class-groups.ts';
+const regular={id:'regular',course:'아카데미',className:'초급반',classDays:'월,수',classTime:'20:00:00'};
+const weekly={...regular,id:'weekly',classDays:'수'};
+const otherSchedule={...regular,id:'other-schedule',classDays:'화,목',classTime:'18:30'};
+const records=[regular,weekly,otherSchedule];
+const before=JSON.stringify(records);let groups=groupByClass(records);
+assert.equal(groups.length,1);assert.equal(groups[0].students.length,3);assert.equal(groups[0].days,'학생별 요일');assert.equal(groups[0].time,'학생별 시간');assert.equal(groups[0].students.find(s=>s.id==='weekly').classDays,'수');assert.equal(JSON.stringify(records),before);
+assert.equal(groupByClass([regular,{...weekly,className:' 초급반 ',classTime:'20:00'}]).length,1);
+assert.equal(groupByClass([regular,{...regular,course:'스터디'}]).length,2);
+assert.equal(groupByClass([regular,{...regular,className:'중급반'}]).length,2);
+assert.equal(groupByClass([{...regular,className:null},{...regular,className:'  ',classDays:'수'}]).length,2);
+assert.equal(groupByClass([{...regular,className:null},{...regular,className:'',classDays:'수,월',classTime:'20:00'}]).length,1);
+assert.equal(groupByClass([{...regular,className:null}])[0].title,'반 미지정');
+assert.equal(groupByClass([regular,{...regular,classDays:null,classTime:null}]).length,1);
+assert.equal(formatClassDays('수요일 / 월요일,월'),'월,수');assert.equal(formatClassTime('9:00:00'),'09:00');assert.equal(formatClassDays(null),'요일 확인 필요');assert.equal(formatClassTime(null),'시간 확인 필요');
+assert.deepEqual(groupByClass([]),[]);
+console.log('Passed: one named class across individual schedules, unchanged student schedules, distinct courses/classes, unnamed-class fallback, whitespace and schedule formatting.');
