@@ -1,6 +1,6 @@
 /** 더박스 구글 시트 연결. 시트에 바인딩된 Apps Script에 붙여넣으세요. */
 var TB_COLUMNS={name:'이름',phone:'전화번호',course:'수강반',className:'반명',classDays:'수업요일',classTime:'수업시간',paidCount:'결제횟수',remainingCount:'잔여횟수',purchaseMonths:'개월',status:'상태',teachers:'선생님',passId:'수강권번호'};
-function onTheBoxOpen(){SpreadsheetApp.getUi().createMenu('더박스 연결').addItem('연결 설정','configureTheBox').addItem('연결 확인 (읽기 전용)','checkTheBoxConnection').addItem('처음 동기화 / 지금 동기화','syncTheBox').addSeparator().addItem('자동 동기화 켜기','enableTheBoxSync').addItem('자동 동기화 끄기','disableTheBoxSync').addToUi();}
+function onTheBoxOpen(){SpreadsheetApp.getUi().createMenu('더박스 연결').addItem('연결 설정','configureTheBox').addItem('외부 통신 권한 승인','authorizeTheBoxConnection').addItem('연결 확인 (읽기 전용)','checkTheBoxConnection').addItem('처음 동기화 / 지금 동기화','syncTheBox').addSeparator().addItem('자동 동기화 켜기','enableTheBoxSync').addItem('자동 동기화 끄기','disableTheBoxSync').addToUi();}
 function installTheBoxMenu(){
  var ss=SpreadsheetApp.getActiveSpreadsheet();if(!ss)throw new Error('학생 명단 시트의 확장 프로그램에서 Apps Script를 열어주세요.');
  PropertiesService.getScriptProperties().setProperty('THEBOX_SPREADSHEET_ID',ss.getId());
@@ -61,10 +61,16 @@ function tbReviewSheet_(sheet,state){
  if(duplicates.length)throw new Error('같은 학생 또는 전화번호로 연결되는 중복 행이 있습니다: '+duplicates.join(' / ')+'. 중복을 정리한 뒤 다시 연결 확인을 실행해주세요. 학생 데이터는 전송하지 않았습니다.');
  return {count:count,appCount:state.students.length};
 }
+function authorizeTheBoxConnection(){
+ ScriptApp.requireScopes(ScriptApp.AuthMode.FULL,['https://www.googleapis.com/auth/script.external_request']);
+ checkTheBoxConnection();
+}
 function checkTheBoxConnection(){
+ // Keep permission requests outside error handling so Google can display its consent screen.
+ ScriptApp.requireScopes(ScriptApp.AuthMode.FULL,['https://www.googleapis.com/auth/script.external_request']);
  var ui=SpreadsheetApp.getUi();
  try{var ss=tbSpreadsheet_(),state=tbApi_('/api/sync/state'),review=tbReviewSheet_(ss.getSheetByName('학생정보'),state);ui.alert('연결 확인 완료','앱 학생 '+review.appCount+'명 / 시트 학생 '+review.count+'명. 필수 열과 중복 검사를 통과했습니다. 학생 데이터는 변경하지 않았습니다. 이제 처음 동기화를 실행할 수 있습니다.',ui.ButtonSet.OK);}
- catch(e){ui.alert('연결 확인 실패',e.message,ui.ButtonSet.OK);}
+ catch(e){ui.alert('연결 확인 실패',e.message,ui.ButtonSet.OK);throw e;}
 }
 function syncTheBox(){
  var lock=LockService.getScriptLock();if(!lock.tryLock(30000))return;
@@ -122,5 +128,5 @@ function syncTheBox(){
  }catch(e){tbLog_(ss,e.message);throw e;}finally{lock.releaseLock();}
 }
 function onTheBoxEdit(e){if(e&&e.range&&e.range.getSheet().getName()==='학생정보')syncTheBox();}
-function enableTheBoxSync(){disableTheBoxSync();var ss=SpreadsheetApp.getActiveSpreadsheet();ScriptApp.newTrigger('onTheBoxEdit').forSpreadsheet(ss).onEdit().create();ScriptApp.newTrigger('syncTheBox').timeBased().everyMinutes(5).create();SpreadsheetApp.getUi().alert('시트 수정 시와 5분 간격으로 동기화합니다.');}
+function enableTheBoxSync(){ScriptApp.requireScopes(ScriptApp.AuthMode.FULL,['https://www.googleapis.com/auth/script.external_request','https://www.googleapis.com/auth/script.scriptapp']);disableTheBoxSync();var ss=SpreadsheetApp.getActiveSpreadsheet();ScriptApp.newTrigger('onTheBoxEdit').forSpreadsheet(ss).onEdit().create();ScriptApp.newTrigger('syncTheBox').timeBased().everyMinutes(5).create();SpreadsheetApp.getUi().alert('시트 수정 시와 5분 간격으로 동기화합니다.');}
 function disableTheBoxSync(){ScriptApp.getProjectTriggers().forEach(function(t){if(['onTheBoxEdit','syncTheBox'].indexOf(t.getHandlerFunction())>=0)ScriptApp.deleteTrigger(t);});}

@@ -19,10 +19,11 @@ const data={name:'샘플학생',phone:'01012345678',course:'더박스 아카데�
 let state={students:[{id:'TB-TEST-STUDENT',revision:0,data:{...data},baseline:{...data}}],holds:[]};let nextId=0;
 const properties={THEBOX_URL:'https://test.example',THEBOX_SYNC_KEY:'x'};
 const menu={addItem(){return this;},addSeparator(){return this;},addToUi(){return this;}};
+let externalAuthorized=true;
 const alerts=[];let triggers=[{getHandlerFunction:()=> 'existingSheetAutomation'}];
 const existingOnOpen=()=>{};
 const context={console,JSON,Date,String,Number,Math,isFinite,Error,onOpen:existingOnOpen,
- ScriptApp:{getProjectTriggers:()=>[...triggers],deleteTrigger:t=>{triggers=triggers.filter(x=>x!==t);},newTrigger:name=>({forSpreadsheet(){return this;},onOpen(){return this;},create(){triggers.push({getHandlerFunction:()=>name});}})},
+ ScriptApp:{AuthMode:{FULL:'FULL'},requireScopes:(mode,scopes)=>{assert.equal(mode,'FULL');assert(scopes.includes('https://www.googleapis.com/auth/script.external_request'));if(!externalAuthorized)throw new Error('AUTHORIZATION_REQUIRED');},getProjectTriggers:()=>[...triggers],deleteTrigger:t=>{triggers=triggers.filter(x=>x!==t);},newTrigger:name=>({forSpreadsheet(){return this;},onOpen(){return this;},create(){triggers.push({getHandlerFunction:()=>name});}})},
  SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:()=>ss,getUi:()=>({createMenu:()=>menu,alert:(...args)=>alerts.push(args),ButtonSet:{OK:'ok'}})},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties[k],setProperty:(k,v)=>{properties[k]=v;}})},
@@ -43,6 +44,11 @@ const beforeInstall=JSON.stringify({rows:sheet.rows,state});
 context.installTheBoxMenu();context.installTheBoxMenu();
 assert.equal(context.onOpen,existingOnOpen);assert.equal(properties.THEBOX_SPREADSHEET_ID,'test-sheet');assert.equal(triggers.filter(t=>t.getHandlerFunction()==='onTheBoxOpen').length,1);assert(triggers.some(t=>t.getHandlerFunction()==='existingSheetAutomation'));assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeInstall);
 context.checkTheBoxConnection();assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeInstall);assert(alerts.at(-1)[0].includes('연결 확인 완료'));
+context.authorizeTheBoxConnection();assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeInstall);
+externalAuthorized=false;const alertsBefore=alerts.length,oldTriggers=[...triggers];
+assert.throws(()=>context.checkTheBoxConnection(),/AUTHORIZATION_REQUIRED/);assert.throws(()=>context.authorizeTheBoxConnection(),/AUTHORIZATION_REQUIRED/);assert.throws(()=>context.enableTheBoxSync(),/AUTHORIZATION_REQUIRED/);assert.equal(alerts.length,alertsBefore);assert.deepEqual(triggers,oldTriggers);assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeInstall);
+externalAuthorized=true;const normalFetch=context.UrlFetchApp.fetch;context.UrlFetchApp.fetch=()=>{throw new Error('CONNECTION_FAILED');};assert.throws(()=>context.checkTheBoxConnection(),/CONNECTION_FAILED/);assert.equal(alerts.at(-1)[0],'연결 확인 실패');context.UrlFetchApp.fetch=normalFetch;
+
 sync();assert.equal(state.students.length,1);assert.equal(sheet.rows[1][10],'TB-TEST-STUDENT');assert.equal(sheet.rows[1][11],'initial-test-pass');
 sheet.rows[1][7]=11;sync();assert.equal(state.students[0].data.remainingCount,11);
 state.students[0].data.remainingCount=8;state.students[0].revision++;sync();assert.equal(sheet.rows[1][7],8);
@@ -60,4 +66,4 @@ const duplicateRows=structuredClone(sheet.rows);duplicateRows.push([...duplicate
 assert.throws(()=>context.tbReviewSheet_(duplicate,structuredClone(state)),/중복 행/);
 const duplicatePhones=structuredClone(sheet.rows);duplicatePhones.push([...duplicatePhones[1]]);duplicatePhones.at(-1)[10]='different-id';assert.throws(()=>context.tbReviewSheet_(new Sheet(duplicatePhones),structuredClone(state)),/중복 행/);
 const beforeDuplicate=JSON.stringify(state),beforeId=nextId;sheets['학생정보']=duplicate;assert.throws(()=>sync(),/중복 행/);assert.equal(JSON.stringify(state),beforeDuplicate);assert.equal(nextId,beforeId);
-console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes.');
+console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes.');

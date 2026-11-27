@@ -42,3 +42,9 @@
 연결 확인은 학생 값이나 회원번호를 변경하지 않습니다. 같은 회원번호·전화번호 또는 동일한 기존 학생으로 연결되는 행이 여러 개면 첫 동기화를 중단합니다. 원본 시트에서 중복 행을 정리한 후 다시 확인하세요.
 
 메뉴 설치는 전용 `onTheBoxOpen` 트리거를 사용하므로 기존 `onOpen` 함수를 덮어쓰지 않습니다. 메뉴 설치만으로 학생 데이터 동기화나 자동 실행이 시작되지는 않습니다.
+
+## 외부 통신 권한 오류
+
+`UrlFetchApp.fetch` 실행 권한이 없다는 메시지가 나오면 Apps Script 편집기의 함수 목록에서 `authorizeTheBoxConnection`을 선택해 실행합니다. 이 함수는 Google의 `ScriptApp.requireScopes`로 외부 요청 권한을 요청한 뒤 읽기 전용 연결 확인을 수행합니다. 권한 요청은 오류 처리 바깥에서 실행되며, 연결 확인이 실패하면 실행 로그에도 실패로 남습니다.
+
+프로젝트에서 `appsscript.json`의 `oauthScopes`를 직접 지정했다면 기존 설정을 보존하면서 `https://www.googleapis.com/auth/script.external_request`가 포함돼 있는지 확인해야 합니다.
