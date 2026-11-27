@@ -178,7 +178,7 @@ export default function StudentView({ topic, onAdminLogin, onTeacherLogin, onStu
             {ownerSignInRequired&&<a href="/signin-with-chatgpt?return_to=/" target="_top" className="block rounded-xl border border-primary p-3 text-center text-sm font-medium text-primary" data-testid="owner-signin">운영자 ChatGPT 계정 로그인</a>}
             <Button type="submit" className="w-full text-base h-12 rounded-xl" disabled={busy} data-testid="button-student-login">{busy?<><LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />확인 중…</>:'로그인'}</Button>
           </form>
-          <div className="mt-6 border-t border-border/60 pt-5 space-y-2 text-sm text-muted-foreground"><p>선생님·운영자도 같은 창에서 학원 계정으로 로그인하세요.</p><p>로그인이 어렵거나 전화번호가 미등록된 경우 학원에 문의해주세요.</p></div>
+          <div className="mt-6 border-t border-border/60 pt-5 space-y-2 text-sm text-muted-foreground"><p>로그인이 어렵거나 전화번호가 미등록된 경우 학원에 문의해주세요.</p></div>
         </section>
       </div>
     </div>
