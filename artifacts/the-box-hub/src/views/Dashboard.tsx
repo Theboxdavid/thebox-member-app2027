@@ -3,6 +3,7 @@ import { WeeklyTopic } from "../types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar, ExternalLink, Info } from "lucide-react";
+import LearningShortcuts from "@/components/LearningShortcuts";
 import GallerySection from "@/components/GallerySection";
 import { GalleryPhoto } from "@/lib/storage";
 import heroImage from "@assets/thebox-placeholder.svg";
@@ -36,6 +37,8 @@ export default function Dashboard({ topic, gallery, isAdmin, onAddPhoto, onDelet
           </p>
         </div>
       </div>
+
+      <LearningShortcuts />
 
       <div className="grid md:grid-cols-2 gap-6">
         {topic.sessions.map((session, i) => (

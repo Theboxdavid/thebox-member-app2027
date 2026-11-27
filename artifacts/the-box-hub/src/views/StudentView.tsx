@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LogOut, UserRound, BookOpen, PauseCircle, CalendarDays, Clock3, CreditCard, CheckCircle2, AlertCircle, History, Eye, EyeOff, FileText, ChevronDown, LoaderCircle } from "lucide-react";
+import LearningShortcuts from "@/components/LearningShortcuts";
 import AttendanceBoard from "./AttendanceBoard";
 import {Teacher,teacherFetch,teacherRequest,saveTeacherSession} from "@/lib/teacher-api";
 import { saveAdminSession } from "@/lib/admin-api";
@@ -200,6 +201,8 @@ export default function StudentView({ topic, onAdminLogin, onTeacherLogin, onStu
       <Card className={`${shell} overflow-hidden border-t-4 border-t-primary`}><CardContent className="p-5 md:p-6 flex flex-wrap items-center justify-between gap-4"><div className="flex items-center gap-4 min-w-0"><div className="hidden sm:flex h-14 w-14 rounded-2xl bg-primary/10 items-center justify-center text-primary text-2xl font-bold shrink-0">{member.name.slice(0,1)}</div><div><p className="text-xs font-bold tracking-widest text-primary mb-1">THE BOX · MY CLASS</p><h2 className="text-2xl font-bold">{member.name}님 수강권</h2><p className="text-sm text-muted-foreground mt-2">오늘도 한 걸음, 나의 영어를 쌓아가세요.</p></div></div><Button variant="outline" className="rounded-xl" onClick={logout} disabled={busy||holdBusy}><LogOut className="h-4 w-4" aria-hidden="true" />로그아웃</Button></CardContent></Card>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">{stats.map((item,i)=><Card key={item.label} className={`${shell} ${i===0?'border-primary/20 bg-primary/[0.025]':''}`}><CardContent className="p-4 md:p-5 flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-medium text-muted-foreground">{item.label}</p><p className={`mt-2 text-2xl sm:text-3xl font-bold tabular-nums ${i===0?'text-primary':''}`} data-testid={i===0?'member-remaining':undefined}>{item.value}</p>{i===0&&remainingRatio!==null&&<div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-primary/10" role="progressbar" aria-label="수업 잔여 비율" aria-valuenow={remainingRatio} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-primary" style={{width:`${remainingRatio}%`}} /></div>}</div><div className={`p-2.5 rounded-xl shrink-0 ${item.accent}`}><item.icon className="h-5 w-5" aria-hidden="true" /></div></CardContent></Card>)}</div>
+
+      <LearningShortcuts />
 
       <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 items-start">
         <div className="min-w-0 space-y-5">

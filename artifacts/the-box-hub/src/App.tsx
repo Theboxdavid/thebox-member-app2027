@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import Sidebar, { ViewType } from "@/components/Sidebar";
 import Dashboard from "@/views/Dashboard";
 import StudentView from "@/views/StudentView";
+import LearningTools from "@/views/LearningTools";
 import AttendanceBoard from "@/views/AttendanceBoard";
 import {teacherFetch,saveTeacherSession} from "@/lib/teacher-api";
 import {studentFetch,saveStudentSession} from "@/lib/student-api";
@@ -19,7 +20,7 @@ import {
   loadGallery, saveGallery, GalleryPhoto,
   loadNotices, saveNotices,
 } from "@/lib/storage";
-import { Menu, Home, User, Megaphone, Puzzle, HelpCircle } from "lucide-react";
+import { Menu, Home, User, Megaphone, Puzzle, HelpCircle, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function App() {
@@ -76,6 +77,7 @@ function App() {
   const bottomNavItems = [
     { id: "dashboard" as ViewType, label: "홈",     icon: Home     },
     { id: "student"   as ViewType, label: "수강권",  icon: User     },
+    { id: "learning" as ViewType, label: "학습", icon: BookOpen },
     { id: "notices"   as ViewType, label: "공지",    icon: Megaphone },
     { id: "clubs"     as ViewType, label: "클럽",    icon: Puzzle   },
     { id: "faq"       as ViewType, label: "FAQ",     icon: HelpCircle },
@@ -131,6 +133,7 @@ function App() {
               onStudentLogin={()=>{activeRole.current='student';adminFetch('/api/admin/logout',{method:'POST'}).catch(()=>{});saveAdminSession(null);setIsAdminLoggedIn(false);teacherFetch('/api/teacher/logout',{method:'POST'}).catch(()=>{});saveTeacherSession(null);}}
             />
           )}
+          {currentView === "learning" && <LearningTools />}
           {currentView === "notices" && (
             <NoticeBoard notices={notices} setNotices={setNotices} isAdmin={isAdminLoggedIn} />
           )}
@@ -161,7 +164,7 @@ function App() {
               key={item.id}
               onClick={() => setCurrentView(item.id)}
               className={cn(
-                "flex-1 flex flex-col items-center justify-center py-2 gap-0.5 text-[10px] font-medium transition-colors",
+                "flex-1 flex flex-col items-center justify-center py-2 gap-0.5 text-sm font-medium transition-colors",
                 currentView === item.id
                   ? "text-primary"
                   : "text-muted-foreground"

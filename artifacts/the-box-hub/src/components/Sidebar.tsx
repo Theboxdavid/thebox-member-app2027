@@ -3,7 +3,7 @@ import { LogOut, Home, User, CalendarCheck, Settings, Users, BookOpen, Megaphone
 import { Button } from "@/components/ui/button";
 import { cn } from "../lib/utils";
 
-export type ViewType = "dashboard" | "student" | "notices" | "clubs" | "faq" | "today" | "admin" | "topic" | "requests";
+export type ViewType = "dashboard" | "student" | "learning" | "notices" | "clubs" | "faq" | "today" | "admin" | "topic" | "requests";
 
 interface SidebarProps {
   currentView: ViewType;
@@ -29,6 +29,7 @@ export default function Sidebar({ currentView, setCurrentView, isAdminLoggedIn, 
   const navItems = [
     { id: "dashboard" as ViewType,  label: "대시보드",      icon: Home,          adminOnly: false },
     { id: "student"   as ViewType,  label: "출석·수강권",   icon: User,          adminOnly: false },
+    { id: "learning" as ViewType, label: "보카·영상학습", icon: BookOpen, adminOnly: false },
     { id: "notices"   as ViewType,  label: "공지사항",      icon: Megaphone,     adminOnly: false },
     { id: "clubs"     as ViewType,  label: "클럽 활동",     icon: Puzzle,        adminOnly: false },
     { id: "faq"       as ViewType,  label: "자주 묻는 질문", icon: HelpCircle,   adminOnly: false },
