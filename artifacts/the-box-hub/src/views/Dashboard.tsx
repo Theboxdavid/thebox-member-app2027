@@ -104,7 +104,7 @@ export default function Dashboard({ topic, gallery, isAdmin, onAddPhoto, onDelet
           </CardHeader>
           <CardContent>
             <h3 className="text-lg font-bold mb-2">{topic.event.title}</h3>
-            <p className="text-sm text-muted-foreground mb-4">{topic.event.desc}</p>
+            <p className="text-sm leading-6 whitespace-pre-line text-muted-foreground mb-4">{topic.event.desc}</p>
             <div className="text-sm font-medium bg-white px-3 py-2 rounded-md inline-block shadow-sm">
               일시: {topic.event.date}
             </div>
