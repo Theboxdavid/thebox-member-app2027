@@ -9,7 +9,7 @@ import { formatDate } from "../lib/utils";
 
 interface Props {
   notices: Notice[];
-  setNotices: (n: Notice[]) => void;
+  setNotices: (n: Notice[]) => Promise<void>;
   isAdmin: boolean;
 }
 
@@ -20,12 +20,15 @@ export default function NoticeBoard({ notices, setNotices, isAdmin }: Props) {
   const [pinned, setPinned] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+
   const sorted = [...notices].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim() || !content.trim()) return;
     const n: Notice = {
@@ -35,18 +38,17 @@ export default function NoticeBoard({ notices, setNotices, isAdmin }: Props) {
       pinned,
       createdAt: new Date().toISOString(),
     };
-    setNotices([n, ...notices]);
-    setTitle(""); setContent(""); setPinned(false); setShowForm(false);
+    if(busy)return;setBusy(true);setError("");
+    try{await setNotices([n,...notices]);setTitle("");setContent("");setPinned(false);setShowForm(false);}
+    catch(e){setError(e instanceof Error?e.message:"공지를 저장하지 못했습니다.");}finally{setBusy(false);}
   };
 
-  const deleteNotice = (id: string) => {
-    if (window.confirm("공지사항을 삭제하시겠습니까?")) {
-      setNotices(notices.filter(n => n.id !== id));
-    }
+  const deleteNotice = async(id:string)=>{
+    if(busy||!window.confirm("공지사항을 삭제하시겠습니까?"))return;setBusy(true);setError("");
+    try{await setNotices(notices.filter(n=>n.id!==id));}catch(e){setError(e instanceof Error?e.message:"삭제하지 못했습니다.");}finally{setBusy(false);}
   };
-
-  const togglePin = (id: string) => {
-    setNotices(notices.map(n => n.id === id ? { ...n, pinned: !n.pinned } : n));
+  const togglePin=async(id:string)=>{
+    if(busy)return;setBusy(true);setError("");try{await setNotices(notices.map(n=>n.id===id?{...n,pinned:!n.pinned}:n));}catch(e){setError(e instanceof Error?e.message:"저장하지 못했습니다.");}finally{setBusy(false);}
   };
 
   return (
@@ -63,24 +65,25 @@ export default function NoticeBoard({ notices, setNotices, isAdmin }: Props) {
         )}
       </div>
 
+      {error&&<p role="alert" className="rounded-xl bg-red-50 border border-red-100 text-red-700 p-4 text-sm">{error}</p>}
       {isAdmin && showForm && (
         <Card className="shadow-sm border-primary/30">
           <CardContent className="pt-5 pb-5">
             <div className="flex justify-between items-center mb-4">
               <p className="font-bold text-sm">새 공지사항 작성</p>
-              <button onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-foreground">
+              <button disabled={busy} onClick={() => setShowForm(false)} className="text-muted-foreground hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="space-y-1">
                 <Label className="text-xs">제목</Label>
-                <Input placeholder="공지 제목을 입력하세요" value={title}
+                <Input disabled={busy} placeholder="공지 제목을 입력하세요" value={title}
                   onChange={e => setTitle(e.target.value)} data-testid="input-notice-title" />
               </div>
               <div className="space-y-1">
                 <Label className="text-xs">내용</Label>
-                <textarea
+                <textarea disabled={busy}
                   className="w-full min-h-[120px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder="공지 내용을 입력하세요"
                   value={content}
@@ -89,13 +92,13 @@ export default function NoticeBoard({ notices, setNotices, isAdmin }: Props) {
                 />
               </div>
               <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
-                <input type="checkbox" className="w-4 h-4 accent-primary" checked={pinned}
+                <input disabled={busy} type="checkbox" className="w-4 h-4 accent-primary" checked={pinned}
                   onChange={e => setPinned(e.target.checked)} />
                 상단 고정
               </label>
               <div className="flex gap-2 pt-1">
-                <Button type="button" variant="outline" className="flex-1" onClick={() => setShowForm(false)}>취소</Button>
-                <Button type="submit" className="flex-1" data-testid="button-submit-notice">등록</Button>
+                <Button type="button" variant="outline" disabled={busy} className="flex-1" onClick={() => setShowForm(false)}>취소</Button>
+                <Button type="submit" disabled={busy} className="flex-1" data-testid="button-submit-notice">{busy?"저장 중…":"등록"}</Button>
               </div>
             </form>
           </CardContent>
@@ -132,12 +135,12 @@ export default function NoticeBoard({ notices, setNotices, isAdmin }: Props) {
                               onClick={e => { e.stopPropagation(); togglePin(notice.id); }}
                               className={`text-xs px-2 py-0.5 rounded border transition-colors ${notice.pinned ? "border-primary text-primary bg-primary/10" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}
                               title={notice.pinned ? "고정 해제" : "상단 고정"}
-                              data-testid={`btn-pin-${notice.id}`}>
+                              disabled={busy} data-testid={`btn-pin-${notice.id}`}>
                               {notice.pinned ? "고정됨" : "고정"}
                             </button>
                             <button onClick={e => { e.stopPropagation(); deleteNotice(notice.id); }}
                               className="text-muted-foreground hover:text-destructive transition-colors"
-                              data-testid={`btn-delete-notice-${notice.id}`}>
+                              disabled={busy} data-testid={`btn-delete-notice-${notice.id}`}>
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </>

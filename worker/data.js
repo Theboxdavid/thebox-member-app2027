@@ -58,7 +58,7 @@ export async function changeBalance(DB,id,input) {
  if(!Number.isInteger(input.remainingCount)||input.remainingCount<0)return {status:400,error:'잔여횟수는 0 이상의 정수로 입력해주세요.'};
  if(input.revision!==row.revision)return {status:409,error:'다른 곳에서 수정된 정보입니다. 새로고침 후 다시 확인해주세요.'};
  const s=studentData(row);s.remainingCount=input.remainingCount;
- const result=await DB.prepare('UPDATE member_profiles SET data_json=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?').bind(JSON.stringify(s),new Date().toISOString(),id,row.revision).run();
+ const result=await DB.prepare('UPDATE member_profiles SET data_json=?,revision=revision+1,last_operation=?,updated_at=? WHERE id=? AND revision=?').bind(JSON.stringify(s),'admin-balance:'+crypto.randomUUID(),new Date().toISOString(),id,row.revision).run();
  return result.meta.changes?{status:200}:{status:409,error:'수정 충돌이 발생했습니다. 다시 불러와 주세요.'};
 }
 export async function renewPass(DB,id,input) {
@@ -72,7 +72,7 @@ export async function renewPass(DB,id,input) {
  if(input.remainingCount!==undefined&&(!Number.isInteger(input.remainingCount)||input.remainingCount<0))return {status:400,error:'잔여횟수를 확인해주세요.'};
  if(!['더박스 아카데미','더박스 원어민 스터디'].includes(input.course))return {status:400,error:'수강 유형을 선택해주세요.'};
  const next={...old,passId:crypto.randomUUID(),paidCount:input.paidCount,remainingCount:input.remainingCount??input.paidCount,purchaseMonths:input.purchaseMonths,course:input.course};
- const now=new Date().toISOString(),op=crypto.randomUUID();
+ const now=new Date().toISOString(),op='admin-renew:'+crypto.randomUUID();
  const results=await DB.batch([
   DB.prepare('UPDATE member_profiles SET data_json=?,revision=revision+1,last_operation=?,updated_at=? WHERE id=? AND revision=?').bind(JSON.stringify(next),op,now,id,row.revision),
   DB.prepare('UPDATE member_passes SET data_json=? WHERE id=? AND EXISTS (SELECT 1 FROM member_profiles WHERE id=? AND last_operation=?)').bind(JSON.stringify(old),old.passId,id,op),

@@ -57,3 +57,30 @@ export const memberAttendance = sqliteTable('member_attendance', {
   updatedAt: text('updated_at').notNull(),
   revision: integer('revision').notNull().default(0),
 }, table => [uniqueIndex('member_attendance_date_idx').on(table.memberId,table.classDate),index('member_attendance_member_idx').on(table.memberId)]);
+
+export const sharedContent = sqliteTable('shared_content', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  revision: integer('revision').notNull().default(0),
+  updatedAt: text('updated_at').notNull(),
+});
+export const galleryPhotos = sqliteTable('gallery_photos', {
+  id: text('id').primaryKey(),
+  clientKey: text('client_key').notNull(),
+  objectKey: text('object_key').notNull(),
+  contentType: text('content_type').notNull(),
+  caption: text('caption').notNull().default(''),
+  uploadedAt: text('uploaded_at').notNull(),
+}, table => [uniqueIndex('gallery_photos_client_key_idx').on(table.clientKey)]);
+export const balanceAudit = sqliteTable('member_balance_audit', {
+  id: integer('id').primaryKey({autoIncrement:true}),
+  memberId: text('member_id').notNull(),
+  beforePassId: text('before_pass_id'),
+  afterPassId: text('after_pass_id'),
+  beforePaid: integer('before_paid'),
+  afterPaid: integer('after_paid'),
+  beforeRemaining: integer('before_remaining'),
+  afterRemaining: integer('after_remaining'),
+  source: text('source').notNull(),
+  changedAt: text('changed_at').notNull(),
+}, table => [index('balance_audit_member_idx').on(table.memberId,table.id)]);

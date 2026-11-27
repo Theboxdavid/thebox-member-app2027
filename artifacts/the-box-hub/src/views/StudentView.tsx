@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from "react";
-import { Student, WeeklyTopic } from "../types";
+import { WeeklyTopic } from "../types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { LogOut, UserRound, BookOpen, PauseCircle, CalendarDays, Clock3, CreditCard, CheckCircle2, AlertCircle, History, Eye, EyeOff, FileText, ChevronDown, LoaderCircle } from "lucide-react";
 import LearningShortcuts from "@/components/LearningShortcuts";
+import StudentAttendanceHistory from "@/components/StudentAttendanceHistory";
 import AttendanceBoard from "./AttendanceBoard";
 import {Teacher,teacherFetch,teacherRequest,saveTeacherSession} from "@/lib/teacher-api";
 import { saveAdminSession } from "@/lib/admin-api";
 import { studentFetch, saveStudentSession } from "@/lib/student-api";
 
 interface Props {
-  students: Student[];
   topic: WeeklyTopic;
-  onUpdateStudent: (student: Student) => void;
   onAdminLogin: () => void;
   onTeacherLogin: () => void;
   onStudentLogin: () => void;
@@ -202,11 +201,12 @@ export default function StudentView({ topic, onAdminLogin, onTeacherLogin, onStu
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">{stats.map((item,i)=><Card key={item.label} className={`${shell} ${i===0?'border-primary/20 bg-primary/[0.025]':''}`}><CardContent className="p-4 md:p-5 flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-sm font-medium text-muted-foreground">{item.label}</p><p className={`mt-2 text-2xl sm:text-3xl font-bold tabular-nums ${i===0?'text-primary':''}`} data-testid={i===0?'member-remaining':undefined}>{item.value}</p>{i===0&&remainingRatio!==null&&<div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-primary/10" role="progressbar" aria-label="수업 잔여 비율" aria-valuenow={remainingRatio} aria-valuemin={0} aria-valuemax={100}><div className="h-full rounded-full bg-primary" style={{width:`${remainingRatio}%`}} /></div>}</div><div className={`p-2.5 rounded-xl shrink-0 ${item.accent}`}><item.icon className="h-5 w-5" aria-hidden="true" /></div></CardContent></Card>)}</div>
 
+      <div className="flex flex-wrap gap-2"><Button asChild variant="outline" className="rounded-xl"><a href="#my-holding"><PauseCircle className="h-4 w-4" aria-hidden="true" />홀딩 신청</a></Button><Button asChild variant="outline" className="rounded-xl"><a href="#my-attendance-history"><CalendarDays className="h-4 w-4" aria-hidden="true" />내 출석 이력</a></Button></div>
       <LearningShortcuts />
 
       <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-5 items-start">
         <div className="min-w-0 space-y-5">
-          <Card className={`${shell} overflow-hidden`} data-testid="holding-section"><CardHeader className="border-b border-border/60 bg-amber-50/50"><div className="flex items-start gap-3"><div className="rounded-xl bg-amber-100/70 p-2.5 text-amber-800"><PauseCircle className="h-5 w-5" aria-hidden="true" /></div><div><CardTitle className="text-lg leading-snug">홀딩 신청</CardTitle><CardDescription className="mt-1.5 text-sm leading-relaxed">수업을 쉬는 날을 미리 신청하세요.<br />홀딩한 수업은 횟수를 차감하지 않아요.</CardDescription></div></div></CardHeader><CardContent className="p-5 md:p-6 space-y-5">
+          <Card className={`${shell} overflow-hidden`} id="my-holding" data-testid="holding-section"><CardHeader className="border-b border-border/60 bg-amber-50/50"><div className="flex items-start gap-3"><div className="rounded-xl bg-amber-100/70 p-2.5 text-amber-800"><PauseCircle className="h-5 w-5" aria-hidden="true" /></div><div><CardTitle className="text-lg leading-snug">홀딩 신청</CardTitle><CardDescription className="mt-1.5 text-sm leading-relaxed">수업을 쉬는 날을 미리 신청하세요.<br />홀딩한 수업은 횟수를 차감하지 않아요.</CardDescription></div></div></CardHeader><CardContent className="p-5 md:p-6 space-y-5">
             <div className="grid grid-cols-3 divide-x divide-border/60 rounded-xl border border-border/60 bg-muted/20 py-4 text-center"><div className="px-2"><p className="text-sm text-muted-foreground">전체 홀딩</p><p className="text-lg font-bold mt-1.5">{count(holding?.allowance)}</p></div><div className="px-2"><p className="text-sm text-muted-foreground">사용한 홀딩</p><p className="text-lg font-bold mt-1.5" data-testid="hold-used">{count(holding?.used)}</p></div><div className="px-2"><p className="text-sm text-muted-foreground">남은 홀딩</p><p className="text-lg font-bold mt-1.5 text-primary" data-testid="hold-remaining">{count(holding?.remaining)}</p></div></div>
             {holding?.allowance!==null&&holding?.allowance!==undefined&&member.purchaseMonths?<p className="text-sm text-muted-foreground">{member.purchaseMonths}개월 수강권 · {member.course.includes('스터디')?'스터디 월 2회':'아카데미 월 1회'} · 총 {holding.allowance}회</p>:<p className="rounded-xl bg-amber-50 p-3.5 text-sm text-amber-800">수강 정보 확인 후 신청할 수 있어요. 학원에 문의해주세요.</p>}
             <form onSubmit={submitHold} className="space-y-4"><div className="space-y-2"><Label htmlFor="hold-class-date">쉬어갈 수업 날짜</Label><Input id="hold-class-date" className="h-12 rounded-xl w-full min-w-0" type="date" min={minHoldDate} required value={holdDate} onChange={e=>setHoldDate(e.target.value)} disabled={!canHold||holdBusy} data-testid="input-hold-date" /></div><div className="space-y-2"><Label htmlFor="hold-reason">사유 <span className="text-muted-foreground font-normal">· 선택</span></Label><Input id="hold-reason" className="h-12 rounded-xl" maxLength={300} value={holdReason} onChange={e=>setHoldReason(e.target.value)} placeholder="예: 출장, 개인 일정" disabled={!canHold||holdBusy} data-testid="input-hold-reason" /></div>
@@ -226,6 +226,7 @@ export default function StudentView({ topic, onAdminLogin, onTeacherLogin, onStu
         </aside>
       </div>
 
+      <StudentAttendanceHistory onExpired={()=>{saveStudentSession(null);setMember(null);setHolding(null);setError("로그인 시간이 만료되었습니다. 다시 로그인해주세요.");}} />
       <section className="space-y-4" aria-labelledby="member-weekly-title"><div className="flex items-center gap-3"><div className="p-2.5 rounded-xl bg-primary/10 text-primary"><BookOpen className="h-5 w-5" aria-hidden="true" /></div><div><h2 id="member-weekly-title" className="text-xl font-bold">이번 주 스터디 수업 주제</h2><p className="text-sm text-muted-foreground mt-1">수업 전에 가볍게 읽어보세요.</p></div></div><div className="grid md:grid-cols-2 gap-5">{topic.sessions.map((session,i)=><Card key={i} className={`${shell} min-w-0 overflow-hidden`}><CardContent className="p-5 md:p-6 space-y-4"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary">스터디 주제</span><span className="text-sm text-muted-foreground">단어 {session.words.length}개 · 표현 {session.phrases.length}개</span></div><h3 className="font-bold text-lg leading-relaxed break-words">{session.title}</h3><p className="text-sm text-muted-foreground leading-relaxed">{session.desc}</p><details className="group rounded-xl border border-border/60 bg-muted/10"><summary className="cursor-pointer list-none flex justify-between items-center gap-2 px-4 py-3.5 text-sm font-medium">단어·표현 살펴보기<ChevronDown className="h-4 w-4 text-muted-foreground group-open:rotate-180 transition-transform" aria-hidden="true" /></summary><div className="border-t border-border/60 p-4 space-y-5"><div><h4 className="text-sm font-semibold mb-3">핵심 단어</h4><ul className="text-sm space-y-3">{session.words.map(([en,ko],j)=><li key={j} className="flex flex-wrap justify-between gap-x-4 gap-y-1"><span className="font-medium">{en}</span><span className="text-muted-foreground">{ko}</span></li>)}</ul></div><div><h4 className="text-sm font-semibold mb-3">수업에서 쓰는 표현</h4><div className="space-y-3">{session.phrases.map(([en,ko],j)=><div key={j} className="text-sm leading-relaxed rounded-lg bg-card p-3"><p className="font-medium">{en}</p><p className="text-muted-foreground mt-1">{ko}</p></div>)}</div></div></div></details>{session.pdf&&session.pdf!=='#'&&<a href={session.pdf} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-border/70 px-4 py-2.5 text-sm font-medium text-primary hover:bg-muted/30"><FileText className="h-4 w-4" aria-hidden="true" />수업 자료 PDF 보기</a>}</CardContent></Card>)}</div></section>
     </div>
   );

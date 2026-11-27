@@ -6,8 +6,8 @@ import { GalleryPhoto } from "../lib/storage";
 interface GallerySectionProps {
   photos: GalleryPhoto[];
   isAdmin: boolean;
-  onAdd: (photo: GalleryPhoto) => void;
-  onDelete: (id: string) => void;
+  onAdd: (photo: GalleryPhoto) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
 }
 
 export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: GallerySectionProps) {
@@ -15,12 +15,15 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
   const [lightbox, setLightbox] = useState<GalleryPhoto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+
   const compressImage = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
         img.onload = () => {
+          try {
           const MAX = 800;
           const scale = Math.min(1, MAX / Math.max(img.width, img.height));
           const w = Math.round(img.width * scale);
@@ -30,6 +33,7 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
           canvas.height = h;
           canvas.getContext("2d")!.drawImage(img, 0, 0, w, h);
           resolve(canvas.toDataURL("image/jpeg", 0.72));
+          }catch(e){reject(e);}
         };
         img.onerror = reject;
         img.src = ev.target?.result as string;
@@ -39,25 +43,27 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
     });
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
+    if(busy)return;const input=e.target;
+    const files = Array.from(input.files ?? []);setBusy(true);setError("");
     for (const file of files) {
       try {
         const src = await compressImage(file);
-        onAdd({
+        await onAdd({
           id: `g-${Date.now()}-${Math.random().toString(36).slice(2)}`,
           src,
           caption: file.name.replace(/\.[^.]+$/, ""),
           uploadedAt: new Date().toISOString(),
         });
-      } catch {
-        alert(`"${file.name}" 업로드에 실패했습니다.`);
+      } catch (err) {
+        setError(err instanceof Error?err.message:`"${file.name}" 업로드에 실패했습니다.`);break;
       }
     }
-    e.target.value = "";
+    input.value = "";setBusy(false);
   };
 
   return (
     <section data-testid="gallery-section">
+      {error&&<p role="alert" className="mb-4 rounded-xl bg-red-50 border border-red-100 p-4 text-sm text-red-700">{error}</p>}
       <div className="flex items-center justify-between mb-4">
         <div>
           <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-1">Community</p>
@@ -80,7 +86,7 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
                 size="sm"
                 className="gap-2"
                 onClick={() => fileInputRef.current?.click()}
-                data-testid="button-add-photo"
+                disabled={busy} data-testid="button-add-photo"
               >
                 <Plus className="h-4 w-4" />
                 사진 추가
@@ -92,7 +98,7 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
                 multiple
                 className="hidden"
                 onChange={handleFileChange}
-                data-testid="input-photo-upload"
+                disabled={busy} data-testid="input-photo-upload"
               />
             </>
           )}
@@ -124,13 +130,13 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
               onClick={() => setLightbox(photo)}
               data-testid={`gallery-item-${photo.id}`}
             >
-              <img src={photo.src} alt={photo.caption} className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
+              <img src={photo.src} alt={photo.caption} loading="lazy" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
               <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors duration-200" />
               {isAdmin && (
                 <button
                   className="absolute top-2 right-2 w-7 h-7 bg-black/60 hover:bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10"
                   onClick={(e) => { e.stopPropagation(); setDeleteTarget(photo.id); }}
-                  data-testid={`button-delete-photo-${photo.id}`}
+                  disabled={busy} data-testid={`button-delete-photo-${photo.id}`}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -159,7 +165,7 @@ export default function GallerySection({ photos, isAdmin, onAdd, onDelete }: Gal
             <p className="text-muted-foreground text-sm">삭제한 사진은 복구할 수 없습니다.</p>
             <div className="flex gap-3">
               <Button variant="outline" className="flex-1" onClick={() => setDeleteTarget(null)}>취소</Button>
-              <Button variant="destructive" className="flex-1" onClick={() => { onDelete(deleteTarget); setDeleteTarget(null); }} data-testid="button-confirm-delete">
+              <Button variant="destructive" className="flex-1" disabled={busy} onClick={async()=>{if(busy)return;setBusy(true);setError("");try{await onDelete(deleteTarget);setDeleteTarget(null);}catch(e){setError(e instanceof Error?e.message:"사진을 삭제하지 못했습니다.");}finally{setBusy(false);}}} data-testid="button-confirm-delete">
                 삭제
               </Button>
             </div>

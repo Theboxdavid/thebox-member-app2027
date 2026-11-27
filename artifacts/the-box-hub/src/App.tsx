@@ -13,14 +13,13 @@ import {adminFetch,saveAdminSession} from "@/lib/admin-api";
 import NoticeBoard from "@/views/NoticeBoard";
 import ClubActivities from "@/views/ClubActivities";
 import FAQ from "@/views/FAQ";
-import { Student, WeeklyTopic, Notice } from "@/types";
-import {
-  loadStudents, saveStudents,
-  loadTopic, saveTopic,
-  loadGallery, saveGallery, GalleryPhoto,
-  loadNotices, saveNotices,
-} from "@/lib/storage";
-import { Menu, Home, User, Megaphone, Puzzle, HelpCircle, BookOpen } from "lucide-react";
+import { WeeklyTopic, Notice } from "@/types";
+import {GalleryPhoto} from "@/lib/storage";
+import {DEFAULT_TOPIC} from "@/data/defaults";
+import {SharedContent,readSharedContent,writeSharedContent,uploadSharedPhoto,removeSharedPhoto} from "@/lib/content-api";
+import LegacyContentImport from "@/components/LegacyContentImport";
+import ScreenErrorBoundary from "@/components/ScreenErrorBoundary";
+import { Menu, Home, User, Megaphone, Puzzle, HelpCircle, BookOpen, RefreshCw, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 function App() {
@@ -29,17 +28,25 @@ function App() {
   const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [students, setStudentsState] = useState<Student[]>([]);
   const [topic, setTopicState] = useState<WeeklyTopic | null>(null);
   const [gallery, setGalleryState] = useState<GalleryPhoto[]>([]);
   const [notices, setNoticesState] = useState<Notice[]>([]);
 
+  const [shared,setShared]=useState<SharedContent|null>(null);
+  const [contentError,setContentError]=useState("");
+  const contentSequence=useRef(0);
+  async function refreshContent(){
+    const sequence=++contentSequence.current;
+    try{const next=await readSharedContent();if(sequence!==contentSequence.current)return;setShared(next);setTopicState(next.topic);setNoticesState(next.notices);setGalleryState(next.gallery);setContentError("");}
+    catch(e){if(sequence!==contentSequence.current)return;setContentError(e instanceof Error?e.message:"공유 내용을 불러오지 못했습니다.");setTopicState(old=>old||DEFAULT_TOPIC);throw e;}
+  }
   useEffect(() => {
     adminFetch("/api/admin/me").then(r=>{if(r.ok&&activeRole.current===null)setIsAdminLoggedIn(true);}).catch(()=>{});
-    setStudentsState(loadStudents());
-    setTopicState(loadTopic());
-    setGalleryState(loadGallery());
-    setNoticesState(loadNotices());
+    void refreshContent().catch(()=>{});
+    const timer=window.setInterval(()=>{if(!document.hidden)void refreshContent().catch(()=>{});},60000);
+    const focus=()=>{void refreshContent().catch(()=>{});};window.addEventListener('focus',focus);
+    const visibility=()=>{if(!document.hidden)focus();};document.addEventListener('visibilitychange',visibility);
+    return ()=>{++contentSequence.current;clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',visibility);};
   }, []);
 
   const teacherAuthenticated = () => {
@@ -48,31 +55,30 @@ function App() {
     studentFetch('/api/student/logout',{method:'POST'}).catch(()=>{});saveStudentSession(null);
     setCurrentView('student');
   };
-  const setStudents = (s: Student[]) => { setStudentsState(s); saveStudents(s); };
-  const setTopic    = (t: WeeklyTopic) => { setTopicState(t); saveTopic(t); };
-  const setNotices  = (n: Notice[]) => { setNoticesState(n); saveNotices(n); };
-
-  const addGalleryPhoto = (photo: GalleryPhoto) => {
-    const updated = [photo, ...gallery];
-    setGalleryState(updated); saveGallery(updated);
+  const setTopic = async(value:WeeklyTopic,revision:number|null)=>{
+    if(!shared)throw new Error("공유 내용을 먼저 불러와주세요.");++contentSequence.current;
+    try{const saved=await writeSharedContent('topic',value,revision);++contentSequence.current;setTopicState(saved.value);setShared(old=>old?{...old,topic:saved.value,topicRevision:saved.revision}:old);return saved.revision as number;}
+    catch(e){void refreshContent().catch(()=>{});throw e;}
   };
-  const deleteGalleryPhoto = (id: string) => {
-    const updated = gallery.filter(p => p.id !== id);
-    setGalleryState(updated); saveGallery(updated);
+  const setNotices=async(value:Notice[])=>{
+    if(!shared)throw new Error("공유 내용을 먼저 불러와주세요.");++contentSequence.current;
+    try{const saved=await writeSharedContent('notices',value,shared.noticesRevision);++contentSequence.current;setNoticesState(saved.value);setShared(old=>old?{...old,notices:saved.value,noticesRevision:saved.revision}:old);}
+    catch(e){void refreshContent().catch(()=>{});throw e;}
+  };
+  const addGalleryPhoto=async(photo:GalleryPhoto)=>{
+    const result=await uploadSharedPhoto(photo);++contentSequence.current;
+    setGalleryState(old=>[result.photo,...old.filter(p=>p.id!==result.photo.id)]);
+  };
+  const deleteGalleryPhoto=async(id:string)=>{
+    await removeSharedPhoto(id);++contentSequence.current;setGalleryState(old=>old.filter(p=>p.id!==id));
   };
 
-  if (!topic) return null;
+  if(!topic)return <div className="min-h-screen flex items-center justify-center gap-3 text-muted-foreground" role="status"><RefreshCw className="h-5 w-5 animate-spin" aria-hidden="true" />공유 내용을 불러오는 중…</div>;
 
   const adminViews: ViewType[] = ["today", "admin", "topic", "requests"];
   if (!isAdminLoggedIn && adminViews.includes(currentView)) {
     setCurrentView("dashboard");
   }
-
-  const pendingRequests = students.reduce((acc, s) => {
-    const holds = s.holdRequests.filter(r => r.status === "pending").length;
-    const certs = s.certificateRequests.filter(r => r.status === "pending").length;
-    return acc + holds + certs;
-  }, 0);
 
   const bottomNavItems = [
     { id: "dashboard" as ViewType, label: "홈",     icon: Home     },
@@ -90,7 +96,6 @@ function App() {
         setCurrentView={setCurrentView}
         isAdminLoggedIn={isAdminLoggedIn}
         setIsAdminLoggedIn={value=>{if(!value){adminFetch("/api/admin/logout",{method:"POST"}).catch(()=>{});saveAdminSession(null);}setIsAdminLoggedIn(value);}}
-        pendingRequests={pendingRequests}
         mobileOpen={mobileMenuOpen}
         onMobileClose={() => setMobileMenuOpen(false)}
       />
@@ -114,6 +119,9 @@ function App() {
 
         {/* Main content */}
         <main className="flex-1 min-w-0 p-4 md:p-8 overflow-y-auto pb-24 md:pb-8">
+          {contentError&&<div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-3" role="alert"><span className="flex items-center gap-2"><AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />{contentError}</span><button className="font-semibold underline" onClick={()=>{void refreshContent().catch(()=>{});}}>다시 불러오기</button></div>}
+          {isAdminLoggedIn&&shared&&<ScreenErrorBoundary resetKey="legacy-import"><LegacyContentImport shared={shared} onRefresh={refreshContent} /></ScreenErrorBoundary>}
+          <ScreenErrorBoundary resetKey={currentView} onHome={()=>setCurrentView("dashboard")}>
           {currentView === "dashboard" && (
             <Dashboard
               topic={topic}
@@ -125,9 +133,7 @@ function App() {
           )}
           {currentView === "student" && (
             <StudentView
-              students={students}
               topic={topic}
-              onUpdateStudent={s => setStudents(students.map(st => st.id === s.id ? s : st))}
               onAdminLogin={() => {activeRole.current='admin';teacherFetch('/api/teacher/logout',{method:'POST'}).catch(()=>{});saveTeacherSession(null);studentFetch('/api/student/logout',{method:'POST'}).catch(()=>{});saveStudentSession(null);setIsAdminLoggedIn(true);setCurrentView('admin');}}
               onTeacherLogin={teacherAuthenticated}
               onStudentLogin={()=>{activeRole.current='student';adminFetch('/api/admin/logout',{method:'POST'}).catch(()=>{});saveAdminSession(null);setIsAdminLoggedIn(false);teacherFetch('/api/teacher/logout',{method:'POST'}).catch(()=>{});saveTeacherSession(null);}}
@@ -153,8 +159,9 @@ function App() {
             <MemberAdmin />
           )}
           {currentView === "topic" && isAdminLoggedIn && (
-            <TopicAdmin topic={topic} setTopic={setTopic} />
+            <TopicAdmin topic={topic} revision={shared?.topicRevision??null} setTopic={setTopic} />
           )}
+          </ScreenErrorBoundary>
         </main>
 
         {/* Mobile bottom nav */}

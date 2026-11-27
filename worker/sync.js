@@ -71,7 +71,7 @@ export async function applySync(DB,input) {
    const baseline=JSON.stringify(sheetFields(data,s.phone));const payload=JSON.stringify(data);
    if(row && JSON.stringify(sheetFields(studentData(row),row.phone))===baseline && row.baseline_json===baseline){results.push({id:item.id,status:'unchanged',revision:row.revision});continue;}
    if(!row){
-    const op=crypto.randomUUID();
+    const op='sheet:'+crypto.randomUUID();
     await DB.batch([
      DB.prepare('INSERT INTO member_profiles (id,name,phone,login_id,salt,password_hash,data_json,baseline_json,updated_at,last_operation) VALUES (?,?,?,?,?,?,?,?,?,?)').bind(item.id,s.name,s.phone,loginId,salt,hash,payload,baseline,now,op),
      DB.prepare('INSERT INTO member_passes (id,member_id,data_json,created_at,operation_key) VALUES (?,?,?,?,?)').bind(s.passId,item.id,payload,now,'sheet-create:'+s.passId),
@@ -79,7 +79,7 @@ export async function applySync(DB,input) {
     ]);
     results.push({id:item.id,status:'created',revision:0});
    }else{
-    const op=crypto.randomUUID();
+    const op='sheet:'+crypto.randomUUID();
     const response=await DB.batch([
      DB.prepare('UPDATE member_profiles SET name=?,phone=?,login_id=?,salt=?,password_hash=?,data_json=?,baseline_json=?,revision=revision+1,last_operation=?,updated_at=? WHERE id=? AND revision=?').bind(s.name,s.phone,loginId,salt,hash,payload,baseline,op,now,item.id,row.revision),
      DB.prepare('DELETE FROM member_sessions WHERE member_id=? AND ? AND EXISTS (SELECT 1 FROM member_profiles WHERE id=? AND last_operation=?)').bind(item.id,s.phone!==row.phone?1:0,item.id,op),

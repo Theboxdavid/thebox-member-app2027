@@ -12,8 +12,8 @@ interface DashboardProps {
   topic: WeeklyTopic;
   gallery: GalleryPhoto[];
   isAdmin: boolean;
-  onAddPhoto: (photo: GalleryPhoto) => void;
-  onDeletePhoto: (id: string) => void;
+  onAddPhoto: (photo: GalleryPhoto) => Promise<void>;
+  onDeletePhoto: (id: string) => Promise<void>;
 }
 
 export default function Dashboard({ topic, gallery, isAdmin, onAddPhoto, onDeletePhoto }: DashboardProps) {

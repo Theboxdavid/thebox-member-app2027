@@ -1,4 +1,7 @@
 import assets from './public-assets.json';
+import {sharedState,writeContent,addPhoto,deletePhoto,photoResponse} from './content.js';
+import {balanceHistory} from './balance-history.js';
+import {studentAttendance} from './student-attendance.js';
 import {holdSummary,registerHold,cancelHold} from './holds.js';
 import {ownerId,ensureSeed,profile,studentData,allProfiles,summaryProfile,passHistory,changeBalance,renewPass,sha256,hashPassword,randomToken} from './data.js';
 import {allHolds,syncState,applySync,rotateSyncKey,isSyncAuthorized} from './sync.js';
@@ -38,11 +41,14 @@ const router = {
   const url=new URL(request.url);const path=url.pathname;const DB=env.DB;
   if(path.startsWith('/api/')){
    if(!DB)return json({error:'학생 정보 저장소를 준비 중입니다. 잠시 후 다시 시도해주세요.'},503);
-   if(request.method==='POST'){
+   if(['POST','PUT','PATCH','DELETE'].includes(request.method)){
     const origin=request.headers.get('Origin');if(origin&&origin!==url.origin)return json({error:'허용되지 않은 요청입니다.'},403);
    }
    try{
     await ensureSeed(DB);
+    if(path==='/api/content'&&request.method==='GET')return json(await sharedState(DB));
+    const media=path.match(/^\/api\/media\/([a-f0-9-]{36})$/);
+    if(media&&['GET','HEAD'].includes(request.method))return await photoResponse(DB,env.BUCKET,media[1],request.method==='HEAD');
     if(path.startsWith('/api/sync/')){
      if(!await isSyncAuthorized(request,DB))return json({error:'동기화 연결키를 확인해주세요.'},401);
      if(path==='/api/sync/state'&&request.method==='GET')return json(await syncState(DB));
@@ -92,6 +98,14 @@ const router = {
     }
     if(path.startsWith('/api/admin/')){
      if(!await isOwner(request,DB,env)||await sessionId(request,DB,true)!=='__admin')return json({error:'관리자 로그인 후 이용해주세요.'},401);
+     const content=path.match(/^\/api\/admin\/content\/(topic|notices)$/);
+     if(content&&request.method==='PUT'){const r=await writeContent(DB,content[1],await readInput(request,1048576));return json(r,r.status);}
+     if(path==='/api/admin/gallery'&&request.method==='POST'){const r=await addPhoto(DB,env.BUCKET,request);return json(r,r.status);}
+     const photo=path.match(/^\/api\/admin\/gallery\/([a-f0-9-]{36})$/);
+     if(photo&&request.method==='DELETE'){const r=await deletePhoto(DB,env.BUCKET,photo[1]);return json(r,r.status);}
+     if(path==='/api/admin/balance-history'&&request.method==='GET'){const r=await balanceHistory(DB,url.searchParams);return json(r,r.status);}
+     const audit=path.match(/^\/api\/admin\/students\/([A-Za-z0-9-]+)\/balance-history$/);
+     if(audit&&request.method==='GET'){const r=await balanceHistory(DB,url.searchParams,audit[1]);return json(r,r.status);}
      if(path==='/api/admin/attendance'&&request.method==='GET'){const r=await attendanceRoster(DB,null,url.searchParams.get('date')||seoulDate());return json(r,r.status);}
      const attendance=path.match(/^\/api\/admin\/students\/([A-Za-z0-9-]+)\/attendance$/);
      if(attendance){const r=request.method==='GET'?await attendanceHistory(DB,attendance[1],null):request.method==='POST'?await markAttendance(DB,attendance[1],null,await readInput(request,2048)):{status:405,error:'지원하지 않는 요청입니다.'};return json(r,r.status);}
@@ -133,6 +147,7 @@ const router = {
     if(path.startsWith('/api/student/')){
      const id=await sessionId(request,DB);const student=studentData(id?await profile(DB,id):null);
      if(!student||student.status==='inactive')return json({error:'로그인 후 이용해주세요.'},401);
+     if(path==='/api/student/attendance'&&request.method==='GET'){const r=await studentAttendance(DB,student,url.searchParams.get('month')||seoulDate().slice(0,7));return json(r,r.status);}
      if(path==='/api/student/me'&&request.method==='GET')return json({student,holding:await holdSummary(DB,student)});
      if(path==='/api/student/logout'&&request.method==='POST'){
       await DB.prepare('DELETE FROM member_sessions WHERE token_hash=?').bind(await sha256(requestSessionToken(request))).run();const r=json({ok:true});r.headers.set('Set-Cookie',sessionCookie(request,'',0));return r;
