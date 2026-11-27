@@ -1,0 +1,86 @@
+/** 더박스 구글 시트 연결. 시트에 바인딩된 Apps Script에 붙여넣으세요. */
+var TB_COLUMNS={name:'이름',phone:'전화번호',course:'수강반',className:'반명',classDays:'수업요일',classTime:'수업시간',paidCount:'결제횟수',remainingCount:'잔여횟수',purchaseMonths:'개월',status:'상태',teachers:'선생님',passId:'수강권번호'};
+function onOpen(){SpreadsheetApp.getUi().createMenu('더박스 연결').addItem('연결 설정','configureTheBox').addItem('처음 동기화 / 지금 동기화','syncTheBox').addSeparator().addItem('자동 동기화 켜기','enableTheBoxSync').addItem('자동 동기화 끄기','disableTheBoxSync').addToUi();}
+function tbSpreadsheet_(){var id=PropertiesService.getScriptProperties().getProperty('THEBOX_SPREADSHEET_ID');return id?SpreadsheetApp.openById(id):SpreadsheetApp.getActiveSpreadsheet();}
+function configureTheBox(){
+ var ui=SpreadsheetApp.getUi(),p=PropertiesService.getScriptProperties();
+ var r=ui.prompt('더박스 연결 설정','앱 관리자 화면에서 만든 연결코드를 붙여넣으세요.',ui.ButtonSet.OK_CANCEL);
+ if(r.getSelectedButton()!==ui.Button.OK)return;
+ var c;try{c=JSON.parse(r.getResponseText().trim());}catch(e){ui.alert('올바른 연결코드를 붙여넣어주세요.');return;}
+ if(!c.url||!/^https:\/\//.test(c.url)||!/^[a-f0-9]{64}$/.test(c.syncKey||'')){ui.alert('앱 주소와 연결키 형식을 확인해주세요.');return;}
+ p.setProperties({THEBOX_SPREADSHEET_ID:SpreadsheetApp.getActiveSpreadsheet().getId(),THEBOX_URL:c.url.replace(/\/$/,''),THEBOX_SYNC_KEY:c.syncKey,THEBOX_SERVICE_KEY:c.serviceKey||''});
+ ui.alert('설정을 저장했습니다. 처음 동기화를 실행하고 앱_동기화로그를 확인해주세요.');
+}
+function tbApi_(path,data){
+ var p=PropertiesService.getScriptProperties(),url=p.getProperty('THEBOX_URL'),key=p.getProperty('THEBOX_SYNC_KEY');
+ if(!url||!key)throw new Error('더박스 연결 → 연결 설정을 먼저 실행해주세요.');
+ var headers={'X-Thebox-Sync-Key':key};var service=p.getProperty('THEBOX_SERVICE_KEY');if(service)headers['OAI-Sites-Authorization']='Bearer '+service;
+ var options={method:data===undefined?'get':'post',headers:headers,muteHttpExceptions:true};
+ if(data!==undefined){options.contentType='application/json';options.payload=JSON.stringify(data);}
+ var r=UrlFetchApp.fetch(url+path,options),body;
+ try{body=JSON.parse(r.getContentText());}catch(e){throw new Error('앱 연결에 실패했습니다. 비공개 앱의 서비스 접근키와 앱 주소를 확인해주세요.');}
+ if(r.getResponseCode()>=400)throw new Error(body.error||'앱 요청 실패 ('+r.getResponseCode()+')');return body;
+}
+function tbPhone_(v){var s=String(v||'').trim();return !s||s==='-'?null:s.replace(/\D/g,'');}
+function tbNumber_(v){if(v===null||v===undefined||String(v).trim()==='')return null;var n=Number(v);if(!isFinite(n)||Math.floor(n)!==n||n<0)throw new Error('횟수와 개월수는 정수로 입력해주세요.');return n;}
+function tbEqual_(a,b){return JSON.stringify(a===undefined?null:a)===JSON.stringify(b===undefined?null:b);}
+function tbSheetValue_(value){return typeof value==='string'&&value!=='-'&&/^[=+@-]/.test(value)?"'"+value:value;}
+function tbLog_(ss,message){var s=ss.getSheetByName('앱_동기화로그')||ss.insertSheet('앱_동기화로그');if(!s.getLastRow())s.appendRow(['시간','내용']);s.appendRow([new Date(),message]);}
+function syncTheBox(){
+ var lock=LockService.getScriptLock();if(!lock.tryLock(30000))return;
+ var ss=tbSpreadsheet_();
+ try{
+  var sheet=ss.getSheetByName('학생정보');if(!sheet)throw new Error('학생정보 탭을 찾을 수 없습니다.');
+  var state=tbApi_('/api/sync/state'),byId={},byPhone={},byName={};
+  state.students.forEach(function(s){byId[s.id]=s;if(s.data.phone)byPhone[s.data.phone]=(byPhone[s.data.phone]||[]).concat([s]);byName[s.data.name]=(byName[s.data.name]||[]).concat([s]);});
+  var headers=sheet.getRange(1,1,1,sheet.getLastColumn()).getDisplayValues()[0].map(function(v){return v.trim();});
+  ['회원번호','수강권번호'].forEach(function(h){if(headers.indexOf(h)<0){headers.push(h);sheet.getRange(1,headers.length).setValue(h);}});
+  var column={};headers.forEach(function(h,i){column[h]=i;});
+  ['이름','전화번호','결제횟수','잔여횟수','개월'].forEach(function(h){if(column[h]===undefined)throw new Error(h+' 열이 필요합니다.');});
+  var last=sheet.getLastRow(),values=last>1?sheet.getRange(2,1,last-1,headers.length).getValues():[],display=last>1?sheet.getRange(2,1,last-1,headers.length).getDisplayValues():[];
+  var pending=[],patches={},errors=[];
+  values.forEach(function(row,offset){
+   var rowNumber=offset+2,name=String(row[column['이름']]||'').trim();if(!name)return;
+   try{
+    var phone=tbPhone_(display[offset][column['전화번호']]),id=String(row[column['회원번호']]||'').trim(),known=id?byId[id]:null;
+    if(!id){
+     var phoneMatches=phone?byPhone[phone]||[]:[],nameMatches=byName[name]||[];
+     if(phoneMatches.length===1)known=phoneMatches[0];
+     else if(nameMatches.length===1&&(!phone||!nameMatches[0].data.phone||phone===nameMatches[0].data.phone))known=nameMatches[0];
+     else if(nameMatches.length||phoneMatches.length)throw new Error('이름·번호가 기존 학생과 겹칩니다. 앱의 회원번호를 확인해주세요.');
+     id=known?known.id:'TB-'+Utilities.getUuid().toUpperCase();sheet.getRange(rowNumber,column['회원번호']+1).setValue(id);
+    }else if(!known&&byId[id]===undefined){/* New IDs stay on the sheet and are reused on retries. */}
+    var pass=String(row[column['수강권번호']]||'').trim();
+    if(!pass){pass=known?known.data.passId:'pass-'+Utilities.getUuid();sheet.getRange(rowNumber,column['수강권번호']+1).setValue(pass);}
+    var data={};Object.keys(TB_COLUMNS).forEach(function(field){var c=column[TB_COLUMNS[field]],v=c===undefined?null:row[c];if(c===undefined&&known){data[field]=known.data[field]===undefined?null:known.data[field];return;}if(field==='phone')data[field]=phone;else if(field==='passId')data[field]=pass;else if(['paidCount','remainingCount','purchaseMonths'].indexOf(field)>=0)data[field]=tbNumber_(v);else data[field]=c===undefined?null:(String(display[offset][c]||'').trim()||null);});
+    data.name=name;
+    if(known){
+     Object.keys(TB_COLUMNS).forEach(function(field){var base=known.baseline[field],app=known.data[field],local=data[field];
+      if(!tbEqual_(app,base)&&tbEqual_(local,base))data[field]=app;
+      else if(!tbEqual_(app,base)&&!tbEqual_(local,base)&&!tbEqual_(local,app))throw new Error(TB_COLUMNS[field]+'을 앱과 시트 양쪽에서 변경했습니다. 값을 확인해주세요.');
+     });
+    }
+    pending.push({id:id,baseRevision:known?known.revision:null,data:data});patches[id]={row:rowNumber,data:data};
+   }catch(e){errors.push(rowNumber+'행 '+name+': '+e.message);}
+  });
+  // One sheet lock prevents edit and timer triggers from overlapping. Server revisions protect against admin edits.
+  var results=[];for(var start=0;start<pending.length;start+=100){var r=tbApi_('/api/sync/apply',{students:pending.slice(start,start+100)});results=results.concat(r.results);}
+  results.forEach(function(r){var patch=patches[r.id];if(r.status==='conflict'){errors.push(patch.row+'행: '+r.error);return;}
+   Object.keys(TB_COLUMNS).forEach(function(field){var col=column[TB_COLUMNS[field]];if(col===undefined)return;var value=patch.data[field];if(field==='phone')value=value?value.slice(0,3)+'-'+value.slice(3,7)+'-'+value.slice(7):'-';sheet.getRange(patch.row,col+1).setValue(tbSheetValue_(value===null?'':value));});
+  });
+  var fresh=tbApi_('/api/sync/state'),holds=ss.getSheetByName('앱_홀딩내역')||ss.insertSheet('앱_홀딩내역');
+  var out=[['홀딩번호','회원번호','이름','수강반','수강권번호','수업일','상태','사유','신청시간','취소시간']];
+  fresh.holds.forEach(function(h){out.push([h.id,h.memberId,h.name,h.course,h.passId,h.classDate,h.cancelledAt?'취소됨':'홀딩 완료',h.reason,h.requestedAt,h.cancelledAt||'']);});
+  holds.clearContents();holds.getRange(1,1,out.length,out[0].length).setValues(out.map(function(row){return row.map(tbSheetValue_);}));holds.setFrozenRows(1);
+  var attendance=ss.getSheetByName('앱_출석내역')||ss.insertSheet('앱_출석내역');
+  var studentNames={};fresh.students.forEach(function(s){studentNames[s.id]=s.data.name;});
+  var attendanceRows=[['출석번호','회원번호','이름','수업일','상태','기록자','수정시간']];
+  (fresh.attendance||[]).forEach(function(a){attendanceRows.push([a.id,a.memberId,studentNames[a.memberId]||'',a.classDate,a.status==='present'?'출석':'결석',({seoyoung:'서영',jiyeon:'지연',admin:'관리자'})[a.recordedBy]||a.recordedBy,a.updatedAt]);});
+  attendance.clearContents();attendance.getRange(1,1,attendanceRows.length,attendanceRows[0].length).setValues(attendanceRows.map(function(row){return row.map(tbSheetValue_);}));attendance.setFrozenRows(1);
+  var changed=results.filter(function(r){return r.status!=='unchanged'&&r.status!=='conflict';}).length;
+  tbLog_(ss,'학생 '+pending.length+'명 확인 / 변경 '+changed+'명 / 충돌 '+errors.length+'건'+(errors.length?'\n'+errors.join('\n'):''));
+ }catch(e){tbLog_(ss,e.message);throw e;}finally{lock.releaseLock();}
+}
+function onTheBoxEdit(e){if(e&&e.range&&e.range.getSheet().getName()==='학생정보')syncTheBox();}
+function enableTheBoxSync(){disableTheBoxSync();var ss=SpreadsheetApp.getActiveSpreadsheet();ScriptApp.newTrigger('onTheBoxEdit').forSpreadsheet(ss).onEdit().create();ScriptApp.newTrigger('syncTheBox').timeBased().everyMinutes(5).create();SpreadsheetApp.getUi().alert('시트 수정 시와 5분 간격으로 동기화합니다.');}
+function disableTheBoxSync(){ScriptApp.getProjectTriggers().forEach(function(t){if(['onTheBoxEdit','syncTheBox'].indexOf(t.getHandlerFunction())>=0)ScriptApp.deleteTrigger(t);});}

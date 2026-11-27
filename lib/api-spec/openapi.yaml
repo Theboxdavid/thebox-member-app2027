@@ -1,0 +1,374 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification for The Box English Hub
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: sessions
+    description: English session content
+  - name: announcements
+    description: Community announcements
+  - name: attendance
+    description: Attendance and class passes
+  - name: dashboard
+    description: Dashboard summary
+
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /dashboard:
+    get:
+      operationId: getDashboard
+      tags: [dashboard]
+      summary: Get dashboard summary
+      description: Returns overview of sessions, announcements, and attendance
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /sessions:
+    get:
+      operationId: getSessions
+      tags: [sessions]
+      summary: List all sessions
+      description: Returns all English sessions ordered by date
+      responses:
+        "200":
+          description: List of sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Session"
+
+  /sessions/{id}:
+    get:
+      operationId: getSession
+      tags: [sessions]
+      summary: Get a session by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Session detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Not found
+
+  /announcements:
+    get:
+      operationId: getAnnouncements
+      tags: [announcements]
+      summary: List announcements
+      description: Returns all announcements ordered by date
+      responses:
+        "200":
+          description: List of announcements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Announcement"
+    post:
+      operationId: createAnnouncement
+      tags: [announcements]
+      summary: Create an announcement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAnnouncementBody"
+      responses:
+        "201":
+          description: Created announcement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+
+  /announcements/{id}:
+    get:
+      operationId: getAnnouncement
+      tags: [announcements]
+      summary: Get announcement by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Announcement detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Announcement"
+        "404":
+          description: Not found
+
+  /attendance:
+    get:
+      operationId: getAttendance
+      tags: [attendance]
+      summary: Get attendance records
+      description: Returns all attendance records
+      responses:
+        "200":
+          description: List of attendance records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AttendanceRecord"
+    post:
+      operationId: checkIn
+      tags: [attendance]
+      summary: Check in to a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckInBody"
+      responses:
+        "201":
+          description: Attendance record created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AttendanceRecord"
+
+  /passes:
+    get:
+      operationId: getPasses
+      tags: [attendance]
+      summary: Get class passes
+      description: Returns all class passes with remaining counts
+      responses:
+        "200":
+          description: List of class passes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClassPass"
+
+components:
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalSessions:
+          type: integer
+        totalAnnouncements:
+          type: integer
+        totalAttendance:
+          type: integer
+        recentSessions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Session"
+        recentAnnouncements:
+          type: array
+          items:
+            $ref: "#/components/schemas/Announcement"
+      required:
+        - totalSessions
+        - totalAnnouncements
+        - totalAttendance
+        - recentSessions
+        - recentAnnouncements
+
+    VocabularyItem:
+      type: object
+      properties:
+        english:
+          type: string
+        korean:
+          type: string
+      required:
+        - english
+        - korean
+
+    KeyPhrase:
+      type: object
+      properties:
+        english:
+          type: string
+        korean:
+          type: string
+      required:
+        - english
+        - korean
+
+    Session:
+      type: object
+      properties:
+        id:
+          type: integer
+        sessionNumber:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        date:
+          type: string
+          format: date
+        pdfUrl:
+          type: ["string", "null"]
+        imageUrl:
+          type: ["string", "null"]
+        vocabulary:
+          type: array
+          items:
+            $ref: "#/components/schemas/VocabularyItem"
+        keyPhrases:
+          type: array
+          items:
+            $ref: "#/components/schemas/KeyPhrase"
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - sessionNumber
+        - title
+        - description
+        - date
+        - pdfUrl
+        - imageUrl
+        - vocabulary
+        - keyPhrases
+        - createdAt
+
+    Announcement:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        content:
+          type: string
+        isPinned:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - title
+        - content
+        - isPinned
+        - createdAt
+
+    CreateAnnouncementBody:
+      type: object
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        isPinned:
+          type: boolean
+      required:
+        - title
+        - content
+
+    AttendanceRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        sessionId:
+          type: integer
+        sessionTitle:
+          type: string
+        attendedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - sessionId
+        - sessionTitle
+        - attendedAt
+
+    CheckInBody:
+      type: object
+      properties:
+        sessionId:
+          type: integer
+      required:
+        - sessionId
+
+    ClassPass:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        totalSessions:
+          type: integer
+        usedSessions:
+          type: integer
+        remainingSessions:
+          type: integer
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+        purchasedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - totalSessions
+        - usedSessions
+        - remainingSessions
+        - expiresAt
+        - purchasedAt
