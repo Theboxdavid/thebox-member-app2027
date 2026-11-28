@@ -32,7 +32,7 @@ const context={console,JSON,Date,String,Number,Math,isFinite,Error,onOpen:existi
   if(url.endsWith('/state'))result=structuredClone(state);
   else{
    const rows=JSON.parse(options.payload).students;result={results:[]};
-   for(const row of rows){let s=state.students.find(s=>s.id===row.id);if(s){assert.equal(row.baseRevision,s.revision);s.data=structuredClone(row.data);s.baseline=structuredClone(row.data);s.revision++;}else{s={id:row.id,revision:0,data:structuredClone(row.data),baseline:structuredClone(row.data)};state.students.push(s);}result.results.push({id:row.id,status:'updated'});}
+   for(const row of rows){let s=state.students.find(s=>s.id===row.id);if(s){assert.equal(row.baseRevision,s.revision);s.data=structuredClone(row.data);s.baseline=structuredClone(row.sheetData||row.data);s.revision++;}else{s={id:row.id,revision:0,data:structuredClone(row.data),baseline:structuredClone(row.data)};state.students.push(s);}result.results.push({id:row.id,status:'updated',revision:s.revision});}
   }
   return {getContentText:()=>JSON.stringify(result),getResponseCode:()=>200};
  }},
@@ -60,10 +60,35 @@ assert(sheets['앱_홀딩내역']);
 // Display formatting must not create a false conflict after a confirmed schedule correction.
 state.students[0].baseline.classTime='18:30:00';state.students[0].data.classTime='20:00:00';sheet.rows[1][5]='20:00';sync();assert(!sheets['앱_동기화로그'].rows.at(-1)[1].includes('충돌 1건'));assert.equal(sheet.rows[1][5],'20:00');
 assert(context.tbEqual_('수요일 / 월요일','월,수','classDays'));assert(context.tbEqual_('9:00','09:00:00','classTime'));assert(!context.tbEqual_('20:00','20:00:30','classTime'));
+// A user may finish entering a phone/credits while the HTTP request is in flight.
+for(const col of [1,6,7,8])sheet.rows[1][col]='';
+Object.assign(state.students[0].data,{phone:null,paidCount:null,remainingCount:null,purchaseMonths:null});
+state.students[0].baseline=structuredClone(state.students[0].data);
+let editedDuringUpload=false;context.UrlFetchApp.fetch=(url,options)=>{
+ const response=normalFetch(url,options);
+ if(url.endsWith('/apply')&&!editedDuringUpload){editedDuringUpload=true;sheet.rows[1][1]='010-9876-5432';sheet.rows[1][6]=24;sheet.rows[1][7]=23;sheet.rows[1][8]=3;}
+ return response;
+};
+sync();assert.equal(sheet.rows[1][1],'010-9876-5432');assert.equal(sheet.rows[1][6],24);assert.equal(sheet.rows[1][7],23);assert.equal(sheet.rows[1][8],3);
+assert.equal(state.students[0].data.phone,null);assert.equal(state.students[0].data.remainingCount,null);
+assert(sheets['앱_동기화로그'].rows.at(-1)[1].includes('입력한 값을 보존'));
+context.UrlFetchApp.fetch=normalFetch;sync();assert.equal(state.students[0].data.phone,'01098765432');assert.equal(state.students[0].data.remainingCount,23);assert.equal(state.students[0].data.purchaseMonths,3);
+// If a row is moved after the snapshot, never write its fields to the replacement row.
+state.students[0].data.remainingCount=22;state.students[0].revision++;
+let movedDuringUpload=false;context.UrlFetchApp.fetch=(url,options)=>{
+ const response=normalFetch(url,options);
+ if(url.endsWith('/apply')&&!movedDuringUpload){movedDuringUpload=true;sheet.rows.splice(1,0,Array(sheet.getLastColumn()).fill(''));sheet.rows[1][0]='구역 제목';}
+ return response;
+};
+sync();assert.equal(sheet.rows[1][0],'구역 제목');assert(sheet.rows[1].slice(1).every(x=>x===''));assert.equal(sheet.rows[2][7],23);assert(sheets['앱_동기화로그'].rows.at(-1)[1].includes('행 위치 또는 회원번호'));
+context.UrlFetchApp.fetch=normalFetch;sheet.rows.splice(1,1);sync();assert.equal(sheet.rows[1][7],22);
+// Read one displayed snapshot rather than independently reading raw and displayed grids.
+const getRangeBefore=sheet.getRange.bind(sheet);let rawReads=0;sheet.getRange=(...args)=>{const range=getRangeBefore(...args);return {...range,getValues(){rawReads++;return range.getValues();},getDisplayValues(){return range.getDisplayValues();}};};
+sync();assert.equal(rawReads,0);sheet.getRange=getRangeBefore;
 const beforeReview=JSON.stringify({rows:sheet.rows,state});
 const review=context.tbReviewSheet_(sheet,structuredClone(state));assert.equal(review.count,2);assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeReview);
 const duplicateRows=structuredClone(sheet.rows);duplicateRows.push([...duplicateRows[1]]);const duplicate=new Sheet(duplicateRows);
 assert.throws(()=>context.tbReviewSheet_(duplicate,structuredClone(state)),/중복 행/);
 const duplicatePhones=structuredClone(sheet.rows);duplicatePhones.push([...duplicatePhones[1]]);duplicatePhones.at(-1)[10]='different-id';assert.throws(()=>context.tbReviewSheet_(new Sheet(duplicatePhones),structuredClone(state)),/중복 행/);
 const beforeDuplicate=JSON.stringify(state),beforeId=nextId;sheets['학생정보']=duplicate;assert.throws(()=>sync(),/중복 행/);assert.equal(JSON.stringify(state),beforeDuplicate);assert.equal(nextId,beforeId);
-console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes.');
+console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes, edits during uploads preserved and retried, moved rows protected, one consistent display snapshot.');

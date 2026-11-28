@@ -68,8 +68,13 @@ export async function applySync(DB,input) {
     else {salt=null;hash=null;}
    }
    const data={...(row?studentData(row):{}),id:item.id,...Object.fromEntries(Object.entries(s).filter(([key])=>key!=='phone'))};
-   const baseline=JSON.stringify(sheetFields(data,s.phone));const payload=JSON.stringify(data);
-   if(row && JSON.stringify(sheetFields(studentData(row),row.phone))===baseline && row.baseline_json===baseline){results.push({id:item.id,status:'unchanged',revision:row.revision});continue;}
+   const target=JSON.stringify(sheetFields(data,s.phone));
+   // Keep the source snapshot as the merge baseline until the sheet confirms a write.
+   // Otherwise a deferred app-to-sheet update would be mistaken for a fresh sheet edit.
+   const observed=Object.hasOwn(item,'sheetData')?normalize(item.sheetData):null;
+   const baseline=observed?JSON.stringify(sheetFields(observed,observed.phone)):target;
+   const payload=JSON.stringify(data);
+   if(row && JSON.stringify(sheetFields(studentData(row),row.phone))===target && row.baseline_json===baseline){results.push({id:item.id,status:'unchanged',revision:row.revision});continue;}
    if(!row){
     const op='sheet:'+crypto.randomUUID();
     await DB.batch([
