@@ -18,7 +18,7 @@ export async function attendanceRoster(DB,teacherId,date){
  const held=new Set(holdRows.map(h=>h.memberId+':'+h.classDate));
  const students=[];
  for(const row of profiles){
-  const s=studentData(row);if(s.isTest)continue;
+  const s=studentData(row);if(s.isTest||s.status==='inactive')continue;
   const records=rows.filter(a=>a.memberId===s.id&&!held.has(a.memberId+':'+a.classDate));
   const present=records.filter(a=>a.status==='present').length,absent=records.filter(a=>a.status==='absent').length;
   const paid=paidAttendance(s.paidCount,s.remainingCount);
@@ -30,6 +30,7 @@ export async function attendanceRoster(DB,teacherId,date){
 export async function markAttendance(DB,id,teacherId,input,now=new Date()){
  if(!await canSee(DB,id,teacherId))return {status:404,error:'담당 학생을 찾을 수 없습니다.'};
  const row=await profile(DB,id);if(!row)return {status:404,error:'학생을 찾을 수 없습니다.'};
+ if(studentData(row).status==='inactive')return {status:409,error:'비활성 회원은 출석을 기록할 수 없습니다.'};
  const scope=teacherId?' AND EXISTS (SELECT 1 FROM member_teachers WHERE member_id=? AND teacher_id=?)':'';
  const scopeArgs=teacherId?[id,teacherId]:[];
  if(!validDate(input?.classDate)||input.classDate>seoulDate(now))return {status:400,error:'출석은 오늘 또는 지난 수업 날짜에만 기록할 수 있습니다.'};

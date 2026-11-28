@@ -18,7 +18,7 @@ export async function allHolds(DB,includeTest=false,teacherId=null) {
  return result.results.filter(h=>includeTest||!JSON.parse(h.data_json).isTest).map(h=>{const {data_json,pass_json,...hold}=h;return {...hold,course:JSON.parse(pass_json||data_json).course,status:h.cancelledAt?'cancelled':'confirmed'};});
 }
 export async function syncState(DB) {
- const rows=await allProfiles(DB);
+ const rows=await allProfiles(DB,false,true);
  const last=await DB.prepare("SELECT value FROM app_settings WHERE key='last_sheet_sync'").first();
  const memberIds=new Set(rows.map(r=>r.id));
  return {students:rows.map(row=>({id:row.id,revision:row.revision,data:sheetFields(studentData(row),row.phone),baseline:JSON.parse(row.baseline_json)})),holds:await allHolds(DB),attendance:(await attendanceRows(DB)).filter(a=>memberIds.has(a.memberId)),lastSync:last?.value||null};
@@ -87,7 +87,7 @@ export async function applySync(DB,input) {
     const op='sheet:'+crypto.randomUUID();
     const response=await DB.batch([
      DB.prepare('UPDATE member_profiles SET name=?,phone=?,login_id=?,salt=?,password_hash=?,data_json=?,baseline_json=?,revision=revision+1,last_operation=?,updated_at=? WHERE id=? AND revision=?').bind(s.name,s.phone,loginId,salt,hash,payload,baseline,op,now,item.id,row.revision),
-     DB.prepare('DELETE FROM member_sessions WHERE member_id=? AND ? AND EXISTS (SELECT 1 FROM member_profiles WHERE id=? AND last_operation=?)').bind(item.id,s.phone!==row.phone?1:0,item.id,op),
+     DB.prepare('DELETE FROM member_sessions WHERE member_id=? AND ? AND EXISTS (SELECT 1 FROM member_profiles WHERE id=? AND last_operation=?)').bind(item.id,s.phone!==row.phone||s.status==='inactive'?1:0,item.id,op),
      ...teacherWrites(DB,item.id,data.teachers,op),
     ]);
     if(!response[0].meta.changes)throw new Error('동시에 수정되었습니다. 새로 동기화해주세요.');

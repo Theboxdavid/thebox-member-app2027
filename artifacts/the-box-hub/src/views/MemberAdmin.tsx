@@ -9,7 +9,7 @@ import {Label} from '@/components/ui/label';
 import {Card,CardContent,CardHeader,CardTitle} from '@/components/ui/card';
 import {Users,BookOpen,GraduationCap,PauseCircle,RefreshCw,Search,CalendarDays,Clock3,Phone,UserRound,SlidersHorizontal,CheckCircle2,AlertCircle,History,CreditCard,Save,Plus,Link2,Download,Copy,ChevronDown,ShieldCheck} from 'lucide-react';
 interface Holding{allowance:number|null;used:number;remaining:number|null;}
-interface Member{id:string;name:string;phone:string|null;course:string|null;className:string|null;classDays:string|null;classTime:string;paidCount:number|null;remainingCount:number|null;purchaseMonths:number|null;passId:string;revision:number;teachers:string|null;isTest?:boolean;holding:Holding;}
+interface Member{id:string;name:string;phone:string|null;course:string|null;className:string|null;classDays:string|null;classTime:string;paidCount:number|null;remainingCount:number|null;purchaseMonths:number|null;passId:string;revision:number;teachers:string|null;isTest?:boolean;status?:string|null;holding:Holding;}
 interface Hold{id:string;memberId:string;name:string;classDate:string;reason:string;cancelledAt:string|null;course:string|null;requestedAt:string;}
 interface ManualRun{state:string;startedAt?:string;finishedAt?:string;checked?:number;changed?:number;conflicts?:number;message?:string;}
 interface SyncInfo{lastSync:string|null;configured:boolean;manual?:{connected:boolean;version:string|null;lastRun:ManualRun|null};}
@@ -22,19 +22,19 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
  const [selected,setSelected]=useState<Member|null>(null),[history,setHistory]=useState<any[]>([]),[remaining,setRemaining]=useState('');
  const [months,setMonths]=useState('3'),[paid,setPaid]=useState('24'),[newRemaining,setNewRemaining]=useState('24'),[course,setCourse]=useState('더박스 아카데미'),[renewKey,setRenewKey]=useState('');
  const [sync,setSync]=useState<SyncInfo|null>(null),[syncKey,setSyncKey]=useState('');
- const [syncing,setSyncing]=useState(false);
+ const [syncing,setSyncing]=useState(false),[includeInactive,setIncludeInactive]=useState(false);
  const selection=useRef<string|null>(null);
  const closeMember=()=>{selection.current=null;setSelected(null);};
  useEffect(()=>{setTab(initialTab);closeMember();},[initialTab]);
  async function load(){
   setLoading(true);setError('');
   try{
-   const flag=includeTest?'?includeTest=1':'';
-   const [a,b,c]=await Promise.all([adminRequest('/api/admin/students'+flag),adminRequest('/api/admin/holds'+flag),adminRequest('/api/admin/sync')]);
+   const params=new URLSearchParams();if(includeTest)params.set('includeTest','1');const flag=params.size?'?'+params.toString():'';if(includeInactive)params.set('includeInactive','1');const studentFlag=params.size?'?'+params.toString():'';
+   const [a,b,c]=await Promise.all([adminRequest('/api/admin/students'+studentFlag),adminRequest('/api/admin/holds'+flag),adminRequest('/api/admin/sync')]);
    setMembers(a.students);setHolds(b.holds);setSync(c);
   }catch(e){setError(e instanceof Error?e.message:'불러오지 못했습니다.');}finally{setLoading(false);}
  }
- useEffect(()=>{load();},[includeTest]);
+ useEffect(()=>{load();},[includeTest,includeInactive]);
  async function openMember(member:Member){
   selection.current=member.id;
   setTeacherIds(['seoyoung','jiyeon'].filter(id=>String(member.teachers||'').includes(id==='seoyoung'?'서영':'지연')));
@@ -68,12 +68,12 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
   finally{setSyncing(false);}
  }
  const shown=members.filter(m=>
-  [m.name,m.phone,m.className,m.teachers].some(s=>s?.includes(query))&&
+  (includeInactive||m.status!=='inactive')&&[m.name,m.phone,m.className,m.teachers].some(s=>s?.includes(query))&&
   (courseFilter==='all'||courseType(m.course)===courseFilter)&&
   (teacherFilter==='all'||(teacherFilter==='unassigned'?!m.teachers:m.teachers?.includes(teacherFilter)))
  );
  const shownHolds=holds.filter(h=>(!date||h.classDate===date)&&(!query||h.name.includes(query)));
- const realMembers=members.filter(m=>!m.isTest);
+ const realMembers=members.filter(m=>!m.isTest&&m.status!=='inactive');
  const grouped=groupByClass(shown);
  const summary=[
   {label:'전체 수강생',value:realMembers.length,icon:Users,accent:'bg-primary/10 text-primary'},
@@ -112,6 +112,7 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
     </>}
     {tab==='holds'&&<div className="space-y-2"><Label htmlFor="admin-hold-date">수업 날짜</Label><Input id="admin-hold-date" type="date" className={`${field} w-auto`} value={date} onChange={e=>setDate(e.target.value)} /></div>}
     <label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/70 px-3 text-sm text-muted-foreground"><input type="checkbox" className="h-4 w-4 accent-primary" checked={includeTest} onChange={e=>setIncludeTest(e.target.checked)} />테스트 계정 포함</label>
+    {tab==='students'&&<label className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border/70 px-3 text-sm text-muted-foreground"><input type="checkbox" className="h-4 w-4 accent-primary" checked={includeInactive} onChange={e=>setIncludeInactive(e.target.checked)} data-testid="include-inactive-members" />퇴원·비활성 회원 포함</label>}
    </div>}
   </CardContent></Card>
 
@@ -121,7 +122,7 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
 
   {tab==='students'&&<section id="member-panel-students" role="tabpanel" aria-labelledby="member-tab-students" className="space-y-6">
    {!selected?<>
-    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground" data-testid="member-group-count">반별 학생 목록 {grouped.length}개 · 같은 반은 함께 표시하고, 일정은 학생별로 확인합니다.</p><span className="text-sm text-muted-foreground" data-testid="member-result-count">{shown.length}명 표시 중</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm font-medium text-muted-foreground" data-testid="member-group-count">{includeInactive?'보관 회원 포함 · ':''}반별 학생 목록 {grouped.length}개 · 같은 반은 함께 표시하고, 일정은 학생별로 확인합니다.</p><span className="text-sm text-muted-foreground" data-testid="member-result-count">{shown.length}명 표시 중</span></div>
     <div className="space-y-6">{grouped.map(group=><section key={group.key} className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm" data-testid="member-class-section" aria-label={`${group.title} ${group.days} ${group.time} 학생 목록`}>
      <div className="border-b border-border/70 bg-gradient-to-r from-primary/5 to-card px-4 py-4 md:px-5 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-center gap-3"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-card text-primary shadow-sm border border-primary/10"><BookOpen className="h-5 w-5" aria-hidden="true" /></div><div><h3 className="text-lg font-bold">{group.title}</h3><div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground"><span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{group.days}</span><span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{group.time}</span>{group.course!==group.title&&<span>{group.course||'수강 유형 확인 필요'}</span>}</div></div></div>
@@ -133,7 +134,7 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
       <tbody className="divide-y divide-border/60">{group.students.map(m=>{
        const remainingRatio=m.paidCount!==null&&m.paidCount>0&&m.remainingCount!==null&&m.remainingCount<=m.paidCount?Math.round(m.remainingCount/m.paidCount*100):null;
        return <tr key={m.id} data-member-id={m.id} className="group even:bg-muted/10 hover:bg-primary/[0.025] transition-colors">
-        <th scope="row" className="sticky left-0 z-10 min-w-[120px] border-r border-border/60 bg-card group-hover:bg-muted px-4 py-4 text-left align-middle font-semibold whitespace-nowrap">{m.name}{m.isTest&&<span className="block mt-1 text-xs font-medium text-muted-foreground">테스트 계정</span>}</th>
+        <th scope="row" className="sticky left-0 z-10 min-w-[120px] border-r border-border/60 bg-card group-hover:bg-muted px-4 py-4 text-left align-middle font-semibold whitespace-nowrap">{m.name}{m.status==='inactive'&&<span className="block mt-1 text-xs font-medium text-muted-foreground">비활성 · 이력 보관</span>}{m.isTest&&<span className="block mt-1 text-xs font-medium text-muted-foreground">테스트 계정</span>}</th>
         <td className="px-4 py-4 align-middle whitespace-nowrap text-muted-foreground" data-testid="student-class-schedule"><p className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />{formatClassDays(m.classDays)}</p><p className="flex items-center gap-1.5 mt-1.5"><Clock3 className="h-3.5 w-3.5" aria-hidden="true" />{formatClassTime(m.classTime)}</p></td>
         <td className="px-4 py-4 align-middle whitespace-nowrap text-muted-foreground">{m.phone||<span className="inline-flex rounded-lg bg-amber-50 px-2.5 py-1.5 text-amber-800">번호 미등록</span>}</td>
         <td className="px-4 py-4 align-middle whitespace-nowrap"><span className={`inline-flex rounded-full px-3 py-1.5 font-medium ${m.teachers?'bg-primary/5 text-primary':'bg-amber-50 text-amber-800'}`}>{m.teachers||'미배정'}</span></td>

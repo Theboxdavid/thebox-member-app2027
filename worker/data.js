@@ -31,9 +31,9 @@ async function seedDatabase(DB) {
 }
 export async function profile(DB,id) { return DB.prepare('SELECT * FROM member_profiles WHERE id = ?').bind(id).first(); }
 export function studentData(row) { return row ? JSON.parse(row.data_json) : null; }
-export async function allProfiles(DB,includeTest=false) {
+export async function allProfiles(DB,includeTest=false,includeInactive=false) {
  const r=await DB.prepare('SELECT * FROM member_profiles ORDER BY name').all();
- return r.results.filter(row=>includeTest || !studentData(row).isTest);
+ return r.results.filter(row=>{const s=studentData(row);return (includeTest||!s.isTest)&&(includeInactive||s.status!=='inactive');});
 }
 export async function summaryProfile(DB,row) {
  const s=studentData(row);

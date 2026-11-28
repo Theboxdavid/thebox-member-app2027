@@ -114,7 +114,7 @@ const router = {
      if(path==='/api/admin/me'&&request.method==='GET')return json({ok:true});
      if(path==='/api/admin/logout'&&request.method==='POST'){await DB.prepare('DELETE FROM member_sessions WHERE token_hash=?').bind(await sha256(requestSessionToken(request,true))).run();return json({ok:true});}
      if(path==='/api/admin/students'&&request.method==='GET'){
-      const rows=await allProfiles(DB,url.searchParams.get('includeTest')==='1');
+      const rows=await allProfiles(DB,url.searchParams.get('includeTest')==='1',url.searchParams.get('includeInactive')==='1');
       const students=[];for(const row of rows)students.push({...await summaryProfile(DB,row),holding:await holdSummary(DB,studentData(row))});
       return json({students});
      }
