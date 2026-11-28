@@ -20,11 +20,12 @@ let state={students:[{id:'TB-TEST-STUDENT',revision:0,data:{...data},baseline:{.
 const properties={THEBOX_URL:'https://test.example',THEBOX_SYNC_KEY:'x'};
 const menu={addItem(){return this;},addSeparator(){return this;},addToUi(){return this;}};
 let externalAuthorized=true;
+let promptText='',promptButton='ok';
 const alerts=[];let triggers=[{getHandlerFunction:()=> 'existingSheetAutomation'}];
 const existingOnOpen=()=>{};
 const context={console,JSON,Date,String,Number,Math,isFinite,Error,onOpen:existingOnOpen,
  ScriptApp:{AuthMode:{FULL:'FULL'},requireScopes:(mode,scopes)=>{assert.equal(mode,'FULL');assert(scopes.includes('https://www.googleapis.com/auth/script.external_request'));if(!externalAuthorized)throw new Error('AUTHORIZATION_REQUIRED');},getProjectTriggers:()=>[...triggers],deleteTrigger:t=>{triggers=triggers.filter(x=>x!==t);},newTrigger:name=>({forSpreadsheet(){return this;},onOpen(){return this;},create(){triggers.push({getHandlerFunction:()=>name});}})},
- SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:()=>ss,getUi:()=>({createMenu:()=>menu,alert:(...args)=>alerts.push(args),ButtonSet:{OK:'ok'}})},
+ SpreadsheetApp:{getActiveSpreadsheet:()=>ss,openById:()=>ss,getUi:()=>({createMenu:()=>menu,alert:(...args)=>alerts.push(args),prompt:()=>({getSelectedButton:()=>promptButton,getResponseText:()=>promptText}),Button:{OK:'ok'},ButtonSet:{OK:'ok',OK_CANCEL:'ok_cancel'}})},
  LockService:{getScriptLock:()=>({tryLock:()=>true,releaseLock(){}})},
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties[k],setProperty:(k,v)=>{properties[k]=v;}})},
  Utilities:{getUuid:()=>String(++nextId).padStart(12,'0')},
@@ -95,11 +96,22 @@ assert.equal(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,re
 context.syncTheBox=()=>({state:'busy',version:context.TB_SYNC_VERSION});assert.equal(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,requestId:'test-request-124'}).state,'busy');
 context.syncTheBox=()=>{throw new Error('failed '+properties.THEBOX_TRIGGER_TOKEN);};assert(!JSON.stringify(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,requestId:'test-request-125'})).includes(properties.THEBOX_TRIGGER_TOKEN));context.syncTheBox=originalSync;
 assert.equal(JSON.parse(context.doGet().getContent()).version,context.TB_SYNC_VERSION);
-const originalApi=context.tbApi_;let registered=null;context.ScriptApp.getService=()=>({getUrl:()=> 'https://script.google.com/macros/s/AKfycb-example-deployment-id/exec'});context.tbApi_=(path,body)=>{registered={path,body};return {connected:true};};context.connectTheBoxWebSync();assert.equal(registered.path,'/api/sync/web-app');assert.equal(registered.body.token,properties.THEBOX_TRIGGER_TOKEN);assert.equal(properties.THEBOX_SYNC_KEY,'x');context.ScriptApp.getService=()=>({getUrl:()=>null});assert.throws(()=>context.connectTheBoxWebSync(),/웹 앱/);context.tbApi_=originalApi;
+const originalApi=context.tbApi_;let registered=null;
+// Editor execution may return no published URL or a /dev URL; use the explicit deployment URL instead.
+context.ScriptApp.getService=()=>{throw new Error('Automatic URL lookup must not be required');};
+context.tbApi_=(path,body)=>{registered={path,body};return {connected:true};};
+promptText='  https://script.google.com/macros/s/AKfycb-example-deployment-id/exec  ';context.connectTheBoxWebSync();
+assert.equal(registered.path,'/api/sync/web-app');assert.equal(registered.body.url,promptText.trim());assert.equal(registered.body.token,properties.THEBOX_TRIGGER_TOKEN);assert.equal(properties.THEBOX_SYNC_KEY,'x');
+for(const value of ['', 'AKfycb-example-deployment-id','https://script.google.com/macros/s/AKfycb-example-deployment-id/dev','https://script.google.com.evil.example/macros/s/AKfycb-example-deployment-id/exec']){registered=null;promptText=value;assert.throws(()=>context.connectTheBoxWebSyncWithUrl(),/웹 앱 URL/);assert.equal(registered,null);}
+promptButton='cancel';promptText='invalid';registered=null;context.connectTheBoxWebSyncWithUrl();assert.equal(registered,null);promptButton='ok';
+// The URL-only fix can be appended to an already deployed v2 script without replacing doPost or its runtime version.
+const source=readFileSync(new URL('../artifacts/the-box-hub/public/integration/apps-script.gs',import.meta.url),'utf8');
+vm.runInContext(source.slice(source.indexOf('function connectTheBoxWebSyncWithUrl(){'),source.indexOf('function doPost(e){')),context);
+promptText='https://script.google.com/macros/s/AKfycb-example-deployment-id/exec';context.connectTheBoxWebSyncWithUrl();assert.equal(registered.body.version,'2026-11-28.2');context.tbApi_=originalApi;
 const beforeReview=JSON.stringify({rows:sheet.rows,state});
 const review=context.tbReviewSheet_(sheet,structuredClone(state));assert.equal(review.count,2);assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeReview);
 const duplicateRows=structuredClone(sheet.rows);duplicateRows.push([...duplicateRows[1]]);const duplicate=new Sheet(duplicateRows);
 assert.throws(()=>context.tbReviewSheet_(duplicate,structuredClone(state)),/중복 행/);
 const duplicatePhones=structuredClone(sheet.rows);duplicatePhones.push([...duplicatePhones[1]]);duplicatePhones.at(-1)[10]='different-id';assert.throws(()=>context.tbReviewSheet_(new Sheet(duplicatePhones),structuredClone(state)),/중복 행/);
 const beforeDuplicate=JSON.stringify(state),beforeId=nextId;sheets['학생정보']=duplicate;assert.throws(()=>sync(),/중복 행/);assert.equal(JSON.stringify(state),beforeDuplicate);assert.equal(nextId,beforeId);
-console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes, edits during uploads preserved and retried, moved rows protected, one consistent display snapshot, signed web-app triggers, setup registration and rejected anonymous execution.');
+console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes, edits during uploads preserved and retried, moved rows protected, one consistent display snapshot, signed web-app triggers, explicit deployment URL registration, invalid/cancelled URL protection, append-only setup repair and rejected anonymous execution.');

@@ -165,13 +165,17 @@ function enableTheBoxSync(){ScriptApp.requireScopes(ScriptApp.AuthMode.FULL,['ht
 function disableTheBoxSync(){ScriptApp.getProjectTriggers().forEach(function(t){if(['onTheBoxEdit','syncTheBox'].indexOf(t.getHandlerFunction())>=0)ScriptApp.deleteTrigger(t);});}
 
 // One-time setup after Deploy > New deployment > Web app (execute as owner).
-function connectTheBoxWebSync(){
- var url=ScriptApp.getService().getUrl();
- if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw new Error('먼저 배포 → 새 배포 → 웹 앱으로 배포해주세요. 실행 사용자는 나, 접근 권한은 모든 사용자로 선택합니다.');
+function connectTheBoxWebSync(){return connectTheBoxWebSyncWithUrl();}
+function connectTheBoxWebSyncWithUrl(){
+ var ui=SpreadsheetApp.getUi();
+ var answer=ui.prompt('사이트 동기화 연결','배포 → 배포 관리의 웹 앱 URL을 복사해 붙여넣으세요. 주소는 https://script.google.com/macros/s/ 로 시작하고 /exec로 끝납니다. 배포 ID가 아닌 웹 앱 URL입니다.',ui.ButtonSet.OK_CANCEL);
+ if(answer.getSelectedButton()!==ui.Button.OK)return;
+ var url=answer.getResponseText().trim();
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{15,200}\/exec$/.test(url))throw new Error('웹 앱 URL을 확인해주세요. 배포 관리의 웹 앱 URL 전체를 복사해야 하며 /exec로 끝나야 합니다.');
  var p=PropertiesService.getScriptProperties(),token=p.getProperty('THEBOX_TRIGGER_TOKEN');
  if(!token){token=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();p.setProperty('THEBOX_TRIGGER_TOKEN',token);}
  tbApi_('/api/sync/web-app',{url:url,token:token,version:TB_SYNC_VERSION});
- SpreadsheetApp.getUi().alert('사이트 동기화 연결 완료. 이제 회원 관리의 지금 동기화 버튼을 사용할 수 있습니다.');
+ ui.alert('사이트 동기화 연결 완료. 이제 회원 관리의 지금 동기화 버튼을 사용할 수 있습니다.');
 }
 function doPost(e){
  function output(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
