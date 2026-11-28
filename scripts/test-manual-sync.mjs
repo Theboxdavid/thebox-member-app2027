@@ -10,7 +10,7 @@ async function req(path,body,{asOwner=true,authenticated=true,origin}={}){
 }
 const response=value=>new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}});
 const completed={state:'completed',version,checked:59,changed:1,conflicts:0,errors:[]};
-const mock=fn=>{fetchCalls=[];globalThis.fetch=async(url,init)=>{fetchCalls.push({url:String(url),init});return fn(String(url),init);};};
+const mock=fn=>{fetchCalls=[];globalThis.fetch=async(url,init)=>{fetchCalls.push({url:String(url),init});if(!['follow','manual'].includes(init.redirect))throw new TypeError('Invalid redirect value: edge fetch only supports follow or manual');return fn(String(url),init);};};
 try{
  assert.equal((await req('/api/admin/sync/run',{}, {asOwner:false,authenticated:false})).status,401);
  admin=(await req('/api/admin/login',{loginId:'3891',password:'5816'})).body.sessionToken;
@@ -30,8 +30,10 @@ try{
  let result=await req('/api/admin/sync/run',{});assert.equal(result.status,200);assert.equal(result.body.run.state,'completed');assert.equal(result.body.run.changed,1);assert.equal(records(),before);
  status=(await req('/api/admin/sync')).body;assert.equal(status.manual.lastRun.state,'completed');assert(!JSON.stringify(status).includes(token));
  mock(()=>response({...completed,state:'conflicts',conflicts:2,errors:['Check source row '+token]}));result=await req('/api/admin/sync/run',{});assert.equal(result.status,200);assert.equal(result.body.run.state,'conflicts');assert(!JSON.stringify(result.body).includes(token));
- mock((target,init)=>target===url?new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?one_time=example'}}):(assert.equal(init.method,'GET'),assert.equal(init.body,undefined),response(completed)));
+ mock((target,init)=>target===url?new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?one_time=example'}}):(assert.equal(init.method,'GET'),assert.equal(init.body,undefined),assert.equal(init.redirect,'manual'),response(completed)));
  assert.equal((await req('/api/admin/sync/run',{})).status,200);assert.equal(fetchCalls.length,2);
+ // A second redirect must stop here; never follow it or send the trigger secret again.
+ for(const redirectStatus of [301,302,303,307,308]){mock(target=>target===url?new Response(null,{status:302,headers:{Location:'https://script.googleusercontent.com/macros/echo?one_time=example'}}):new Response(null,{status:redirectStatus,headers:{Location:'https://evil.example/collect'}}));result=await req('/api/admin/sync/run',{});assert.equal(result.status,502);assert.equal(result.body.run.state,'failed');assert.equal(fetchCalls.length,2);assert.equal(fetchCalls[1].init.body,undefined);assert.equal(fetchCalls[1].init.headers,undefined);}
  mock(()=>new Response(null,{status:302,headers:{Location:'https://evil.example/collect'}}));assert.equal((await req('/api/admin/sync/run',{})).status,502);assert.equal(fetchCalls.length,1);
  mock(()=>new Response('<html>Sign in</html>'));result=await req('/api/admin/sync/run',{});assert.equal(result.status,502);assert.equal(result.body.run.state,'failed');
  mock(()=>response({...completed,conflicts:1}));assert.equal((await req('/api/admin/sync/run',{})).status,502);
@@ -40,5 +42,5 @@ try{
  let release;mock(()=>new Promise(resolve=>{release=()=>resolve(response(completed));}));const pending=req('/api/admin/sync/run',{});while(!release)await new Promise(r=>setTimeout(r,1));assert.equal((await req('/api/admin/sync/run',{})).status,409);release();assert.equal((await pending).status,200);
  assert.equal(records(),before);
  await req('/api/admin/sync/key',{});assert.equal((await req('/api/admin/sync')).body.manual.connected,false);
- console.log('Passed: owner-only manual sync, authenticated registration, restricted Google URLs/redirects, secret redaction, completed/partial/busy/error/timeout results, concurrent-run lock, key rotation and unchanged student data.');
+ console.log('Passed: owner-only manual sync, authenticated registration, edge-compatible fetch redirects, rejected secondary redirects, restricted Google URLs/redirects, secret redaction, completed/partial/busy/error/timeout results, concurrent-run lock, key rotation and unchanged student data.');
 }finally{globalThis.fetch=originalFetch;DB.sqlite.close();}

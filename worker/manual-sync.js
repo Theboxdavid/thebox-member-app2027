@@ -27,7 +27,8 @@ export async function runManualSync(DB){
   if([301,302,303].includes(response.status)){
    const target=new URL(response.headers.get('Location')||'',config.url);
    if(target.protocol!=='https:'||target.hostname!=='script.googleusercontent.com'||!target.pathname.startsWith('/macros/'))throw new Error('허용되지 않은 응답 주소입니다. Apps Script 웹앱 배포 설정을 확인해주세요.');
-   response=await fetch(target.href,{method:'GET',redirect:'error',signal:controller.signal});
+   response=await fetch(target.href,{method:'GET',redirect:'manual',signal:controller.signal});
+   if(response.status>=300&&response.status<400)throw new Error('Google 응답 주소가 다시 이동했습니다. 웹앱 접근 권한과 배포 주소를 확인해주세요.');
   }
   if(!response.ok)throw new Error('Apps Script 호출이 거절됐습니다. 웹앱 실행 권한과 배포 버전을 확인해주세요.');
   let result;try{result=await response.json();}catch{throw new Error('Apps Script가 올바른 결과를 반환하지 않았습니다. 웹앱 접근 권한을 모든 사용자로 설정하고 새 버전을 배포해주세요.');}
