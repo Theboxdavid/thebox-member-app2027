@@ -1,5 +1,5 @@
 /** 더박스 구글 시트 연결. 시트에 바인딩된 Apps Script에 붙여넣으세요. */
-var TB_SYNC_VERSION='2026-11-28.1';
+var TB_SYNC_VERSION='2026-11-28.2';
 var TB_COLUMNS={name:'이름',phone:'전화번호',course:'수강반',className:'반명',classDays:'수업요일',classTime:'수업시간',paidCount:'결제횟수',remainingCount:'잔여횟수',purchaseMonths:'개월',status:'상태',teachers:'선생님',passId:'수강권번호'};
 function onTheBoxOpen(){SpreadsheetApp.getUi().createMenu('더박스 연결').addItem('연결 설정','configureTheBox').addItem('외부 통신 권한 승인','authorizeTheBoxConnection').addItem('연결 확인 (읽기 전용)','checkTheBoxConnection').addItem('처음 동기화 / 지금 동기화','syncTheBox').addSeparator().addItem('자동 동기화 켜기','enableTheBoxSync').addItem('자동 동기화 끄기','disableTheBoxSync').addToUi();}
 function installTheBoxMenu(){
@@ -84,7 +84,7 @@ function checkTheBoxConnection(){
  catch(e){ui.alert('연결 확인 실패',e.message,ui.ButtonSet.OK);throw e;}
 }
 function syncTheBox(){
- var lock=LockService.getScriptLock();if(!lock.tryLock(30000))return;
+ var lock=LockService.getScriptLock();if(!lock.tryLock(30000))return {state:'busy',version:TB_SYNC_VERSION};
  var ss=tbSpreadsheet_();
  try{
   var sheet=ss.getSheetByName('학생정보');if(!sheet)throw new Error('학생정보 탭을 찾을 수 없습니다.');
@@ -157,8 +157,28 @@ function syncTheBox(){
   attendance.clearContents();attendance.getRange(1,1,attendanceRows.length,attendanceRows[0].length).setValues(attendanceRows.map(function(row){return row.map(tbSheetValue_);}));attendance.setFrozenRows(1);
   var changed=results.filter(function(r){return r.status!=='unchanged'&&r.status!=='conflict';}).length;
   tbLog_(ss,'[v'+TB_SYNC_VERSION+'] 학생 '+pending.length+'명 확인 / 변경 '+changed+'명 / 충돌 '+errors.length+'건'+(errors.length?'\n'+errors.join('\n'):''));
+  return {state:errors.length?'conflicts':'completed',checked:pending.length,changed:changed,conflicts:errors.length,errors:errors.slice(0,10),version:TB_SYNC_VERSION};
  }catch(e){tbLog_(ss,e.message);throw e;}finally{lock.releaseLock();}
 }
 function onTheBoxEdit(e){if(e&&e.range&&e.range.getSheet().getName()==='학생정보')syncTheBox();}
 function enableTheBoxSync(){ScriptApp.requireScopes(ScriptApp.AuthMode.FULL,['https://www.googleapis.com/auth/script.external_request','https://www.googleapis.com/auth/script.scriptapp']);disableTheBoxSync();var ss=SpreadsheetApp.getActiveSpreadsheet();ScriptApp.newTrigger('onTheBoxEdit').forSpreadsheet(ss).onEdit().create();ScriptApp.newTrigger('syncTheBox').timeBased().everyMinutes(5).create();SpreadsheetApp.getUi().alert('시트 수정 시와 5분 간격으로 동기화합니다.');}
 function disableTheBoxSync(){ScriptApp.getProjectTriggers().forEach(function(t){if(['onTheBoxEdit','syncTheBox'].indexOf(t.getHandlerFunction())>=0)ScriptApp.deleteTrigger(t);});}
+
+// One-time setup after Deploy > New deployment > Web app (execute as owner).
+function connectTheBoxWebSync(){
+ var url=ScriptApp.getService().getUrl();
+ if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))throw new Error('먼저 배포 → 새 배포 → 웹 앱으로 배포해주세요. 실행 사용자는 나, 접근 권한은 모든 사용자로 선택합니다.');
+ var p=PropertiesService.getScriptProperties(),token=p.getProperty('THEBOX_TRIGGER_TOKEN');
+ if(!token){token=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();p.setProperty('THEBOX_TRIGGER_TOKEN',token);}
+ tbApi_('/api/sync/web-app',{url:url,token:token,version:TB_SYNC_VERSION});
+ SpreadsheetApp.getUi().alert('사이트 동기화 연결 완료. 이제 회원 관리의 지금 동기화 버튼을 사용할 수 있습니다.');
+}
+function doPost(e){
+ function output(value){return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);}
+ var input;try{input=JSON.parse(e&&e.postData&&e.postData.contents||'{}');}catch(error){return output({state:'failed',version:TB_SYNC_VERSION,message:'요청 형식을 확인해주세요.'});}
+ var secret=PropertiesService.getScriptProperties().getProperty('THEBOX_TRIGGER_TOKEN');
+ if(!secret||input.action!=='thebox.sync'||input.token!==secret||typeof input.requestId!=='string'||!/^[A-Za-z0-9-]{10,80}$/.test(input.requestId))return output({state:'failed',version:TB_SYNC_VERSION,message:'허용되지 않은 요청입니다.'});
+ try{return output(syncTheBox());}catch(error){return output({state:'failed',version:TB_SYNC_VERSION,message:String(error.message||'동기화 오류').replace(/[a-f0-9]{64}/gi,'[보호된 값]').slice(0,300)});}
+}
+
+function doGet(){return ContentService.createTextOutput(JSON.stringify({service:'TheBox sync',version:TB_SYNC_VERSION})).setMimeType(ContentService.MimeType.JSON);}

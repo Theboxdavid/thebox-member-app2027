@@ -1,6 +1,7 @@
 import assets from './public-assets.json';
 import {sharedState,writeContent,addPhoto,deletePhoto,photoResponse} from './content.js';
 import {balanceHistory} from './balance-history.js';
+import {manualSyncStatus,registerManualSync,runManualSync,clearManualSync} from './manual-sync.js';
 import {studentAttendance} from './student-attendance.js';
 import {holdSummary,registerHold,cancelHold} from './holds.js';
 import {ownerId,ensureSeed,profile,studentData,allProfiles,summaryProfile,passHistory,changeBalance,renewPass,sha256,hashPassword,randomToken} from './data.js';
@@ -51,6 +52,7 @@ const router = {
     if(media&&['GET','HEAD'].includes(request.method))return await photoResponse(DB,env.BUCKET,media[1],request.method==='HEAD');
     if(path.startsWith('/api/sync/')){
      if(!await isSyncAuthorized(request,DB))return json({error:'동기화 연결키를 확인해주세요.'},401);
+     if(path==='/api/sync/web-app'&&request.method==='POST'){const r=await registerManualSync(DB,await readInput(request,4096));return json(r,r.status);}
      if(path==='/api/sync/state'&&request.method==='GET')return json(await syncState(DB));
      if(path==='/api/sync/apply'&&request.method==='POST'){const r=await applySync(DB,await readInput(request,200000));return json(r,r.status);}
      return json({error:'요청한 정보를 찾을 수 없습니다.'},404);
@@ -117,10 +119,11 @@ const router = {
       return json({students});
      }
      if(path==='/api/admin/holds'&&request.method==='GET')return json({holds:await allHolds(DB,url.searchParams.get('includeTest')==='1')});
+     if(path==='/api/admin/sync/run'&&request.method==='POST'){const r=await runManualSync(DB);return json(r,r.status);}
      if(path==='/api/admin/sync'&&request.method==='GET'){
-      const last=await DB.prepare("SELECT value FROM app_settings WHERE key='last_sheet_sync'").first();const enabled=await DB.prepare("SELECT key FROM app_settings WHERE key='sync_key_hash'").first();return json({lastSync:last?.value||null,configured:!!enabled});
+      const last=await DB.prepare("SELECT value FROM app_settings WHERE key='last_sheet_sync'").first();const enabled=await DB.prepare("SELECT key FROM app_settings WHERE key='sync_key_hash'").first();return json({lastSync:last?.value||null,configured:!!enabled,manual:await manualSyncStatus(DB)});
      }
-     if(path==='/api/admin/sync/key'&&request.method==='POST'){const key=await rotateSyncKey(DB);return json({connectionCode:JSON.stringify({url:url.origin,syncKey:key,serviceKey:env.SITES_SYNC_SERVICE_ACCESS||''})});}
+     if(path==='/api/admin/sync/key'&&request.method==='POST'){const key=await rotateSyncKey(DB);await clearManualSync(DB);return json({connectionCode:JSON.stringify({url:url.origin,syncKey:key,serviceKey:env.SITES_SYNC_SERVICE_ACCESS||''})});}
      const match=path.match(/^\/api\/admin\/students\/([A-Za-z0-9-]+)\/(history|balance|renew|teachers)$/);
      if(match){
       const [,id,action]=match;

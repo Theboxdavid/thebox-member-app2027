@@ -11,6 +11,8 @@ import {Users,BookOpen,GraduationCap,PauseCircle,RefreshCw,Search,CalendarDays,C
 interface Holding{allowance:number|null;used:number;remaining:number|null;}
 interface Member{id:string;name:string;phone:string|null;course:string|null;className:string|null;classDays:string|null;classTime:string;paidCount:number|null;remainingCount:number|null;purchaseMonths:number|null;passId:string;revision:number;teachers:string|null;isTest?:boolean;holding:Holding;}
 interface Hold{id:string;memberId:string;name:string;classDate:string;reason:string;cancelledAt:string|null;course:string|null;requestedAt:string;}
+interface ManualRun{state:string;startedAt?:string;finishedAt?:string;checked?:number;changed?:number;conflicts?:number;message?:string;}
+interface SyncInfo{lastSync:string|null;configured:boolean;manual?:{connected:boolean;version:string|null;lastRun:ManualRun|null};}
 type Tab='students'|'holds'|'changes'|'sync';
 export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
  const [tab,setTab]=useState<Tab>(initialTab),[members,setMembers]=useState<Member[]>([]),[holds,setHolds]=useState<Hold[]>([]);
@@ -19,7 +21,8 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
  const [courseFilter,setCourseFilter]=useState('all'),[teacherFilter,setTeacherFilter]=useState('all');
  const [selected,setSelected]=useState<Member|null>(null),[history,setHistory]=useState<any[]>([]),[remaining,setRemaining]=useState('');
  const [months,setMonths]=useState('3'),[paid,setPaid]=useState('24'),[newRemaining,setNewRemaining]=useState('24'),[course,setCourse]=useState('더박스 아카데미'),[renewKey,setRenewKey]=useState('');
- const [sync,setSync]=useState<{lastSync:string|null;configured:boolean}|null>(null),[syncKey,setSyncKey]=useState('');
+ const [sync,setSync]=useState<SyncInfo|null>(null),[syncKey,setSyncKey]=useState('');
+ const [syncing,setSyncing]=useState(false);
  const selection=useRef<string|null>(null);
  const closeMember=()=>{selection.current=null;setSelected(null);};
  useEffect(()=>{setTab(initialTab);closeMember();},[initialTab]);
@@ -54,7 +57,15 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
   catch(e){setError(e instanceof Error?e.message:'재등록하지 못했습니다.');}finally{setLoading(false);}
  }
  async function createKey(){
-  setLoading(true);setError('');try{const r=await adminRequest('/api/admin/sync/key',{method:'POST'});setSyncKey(r.connectionCode);setSync(old=>({lastSync:old?.lastSync||null,configured:true}));}catch(e){setError(e instanceof Error?e.message:'키를 만들지 못했습니다.');}finally{setLoading(false);}
+  setLoading(true);setError('');try{const r=await adminRequest('/api/admin/sync/key',{method:'POST'});setSyncKey(r.connectionCode);setSync(old=>({lastSync:old?.lastSync||null,configured:true,manual:{connected:false,version:null,lastRun:null}}));}catch(e){setError(e instanceof Error?e.message:'키를 만들지 못했습니다.');}finally{setLoading(false);}
+ }
+ async function syncNow(){
+  if(syncing)return;
+  if(!sync?.manual?.connected){setTab('sync');closeMember();setMessage('사이트 동기화를 한 번 연결하면 이 버튼에서 바로 실행할 수 있습니다. 아래 연결 안내를 확인해주세요.');return;}
+  setSyncing(true);setError('');setMessage('');
+  try{const r=await adminRequest('/api/admin/sync/run',{method:'POST'});await load();if(r.run.state==='conflicts')setError(`일부 항목을 확인해주세요. 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 확인 필요 ${r.run.conflicts}건. 시트의 앱_동기화로그에서 상세 내용을 확인할 수 있습니다.`);else setMessage(`동기화 완료 · 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 충돌 0건`);}
+  catch(e){await load();setError(e instanceof Error?e.message:'동기화를 완료하지 못했습니다.');}
+  finally{setSyncing(false);}
  }
  const shown=members.filter(m=>
   [m.name,m.phone,m.className,m.teachers].some(s=>s?.includes(query))&&
@@ -83,9 +94,11 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
      <div className="hidden sm:flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Users className="h-7 w-7" aria-hidden="true" /></div>
      <div><p className="text-xs font-bold tracking-widest text-primary mb-1">THE BOX · 학원 운영</p><h2 className="text-2xl font-bold">회원 관리</h2><p className="mt-2 text-sm text-muted-foreground">반별 학생과 수강권, 홀딩을 한곳에서 관리하세요.</p></div>
     </div>
-    <div className="flex flex-wrap items-center gap-3"><span className="inline-flex items-center gap-1.5 rounded-full bg-primary/5 px-3 py-2 text-sm font-medium text-primary"><ShieldCheck className="h-4 w-4" aria-hidden="true" />운영자 전용</span><Button variant="outline" className="rounded-xl" onClick={load} disabled={loading}><RefreshCw className={`h-4 w-4 mr-2 ${loading?'animate-spin':''}`} aria-hidden="true" />새로고침</Button></div>
+    <div className="flex flex-wrap items-center gap-3"><span className="inline-flex items-center gap-1.5 rounded-full bg-primary/5 px-3 py-2 text-sm font-medium text-primary"><ShieldCheck className="h-4 w-4" aria-hidden="true" />운영자 전용</span><Button variant="outline" className="rounded-xl" onClick={load} disabled={loading||syncing}>목록 새로고침</Button><Button className="rounded-xl" onClick={syncNow} disabled={loading||syncing} data-testid="button-sync-now"><RefreshCw className={`h-4 w-4 mr-2 ${syncing?'animate-spin':''}`} aria-hidden="true" />{syncing?'시트 동기화 중…':'지금 동기화'}</Button></div>
    </CardContent>
   </Card>
+
+  <div className="rounded-xl border border-border/70 bg-card px-4 py-3 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-2" data-testid="sync-status"><span>{syncing?'구글 시트의 최신 정보를 가져오고 있습니다.':sync?.manual?.connected?'사이트 동기화 연결됨':'사이트 동기화 연결 필요'} · 최근 동기화: {lastSync}</span>{!sync?.manual?.connected&&<button className="font-semibold text-primary underline" onClick={()=>{setTab('sync');closeMember();}}>연결 방법 보기</button>}</div>
 
   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">{summary.map(item=><Card key={item.label} className={shell}><CardContent className="p-4 md:p-5 flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground font-medium">{item.label}</p><p className="mt-2 flex flex-wrap items-baseline gap-1.5"><strong className="text-3xl font-bold tabular-nums">{loading&&!members.length?'—':item.value}</strong><span className="text-sm text-muted-foreground">명</span></p></div><div className={`p-2.5 rounded-xl ${item.accent}`}><item.icon className="h-5 w-5" aria-hidden="true" /></div></CardContent></Card>)}</div>
 
@@ -155,6 +168,8 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
 
   {tab==='changes'&&<section id="member-panel-changes" role="tabpanel" aria-labelledby="member-tab-changes" className="space-y-4"><label className="inline-flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={includeTest} onChange={e=>setIncludeTest(e.target.checked)} />테스트 계정 포함</label><BalanceHistory includeTest={includeTest} /></section>}
   {tab==='sync'&&<section id="member-panel-sync" role="tabpanel" aria-labelledby="member-tab-sync" className="space-y-5">
+   <Card className={shell} data-testid="manual-sync-setup"><CardHeader><CardTitle className="text-lg">사이트에서 동기화하기</CardTitle><p className="text-sm text-muted-foreground pt-1">한 번 연결하면 회원 관리의 ‘지금 동기화’ 버튼으로 구글 시트 정보를 반영할 수 있습니다.</p></CardHeader><CardContent className="space-y-4 text-sm"><ol className="list-decimal pl-5 space-y-3 leading-relaxed"><li><a href="/integration/apps-script.gs" target="_blank" rel="noreferrer" className="font-semibold text-primary underline">최신 연결 코드 열기</a>에서 전체 코드를 복사해 Apps Script의 기존 더박스 연결 코드 파일만 교체하고 저장합니다.</li><li>Apps Script 오른쪽 위 <strong>배포 → 새 배포 → 웹 앱</strong>을 선택합니다. 실행 사용자는 <strong>나</strong>, 접근 권한은 <strong>모든 사용자</strong>로 배포합니다. 이미 웹 앱을 배포했다면 배포 관리에서 새 버전으로 업데이트합니다.</li><li>함수 목록에서 <strong>connectTheBoxWebSync</strong>를 선택해 실행합니다. 연결 완료 안내가 나오면 이 화면에서 목록 새로고침을 누릅니다.</li></ol><p className="rounded-xl bg-muted/40 p-3 leading-relaxed">동기화 실행은 운영자 로그인과 별도 연결 인증으로 보호됩니다. 자동 동기화 설정과 관계없이 버튼으로 실행할 수 있습니다.</p>{sync?.manual?.version&&<p>연결된 스크립트: {sync.manual.version}</p>}{sync?.manual?.lastRun&&<p className="text-muted-foreground">최근 실행: {({running:'진행 중',completed:'완료',conflicts:'일부 항목 확인 필요',busy:'다른 동기화 진행 중',failed:'실패',timeout:'응답 확인 필요'} as Record<string,string>)[sync.manual.lastRun.state]||'결과 확인 필요'}{sync.manual.lastRun.message?` · ${sync.manual.lastRun.message}`:''}</p>}</CardContent></Card>
+
    <Card className={shell}><CardContent className="p-5 md:p-6 flex flex-wrap items-center justify-between gap-4"><div className="flex gap-3 items-start"><div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-700"><Link2 className="h-5 w-5" aria-hidden="true" /></div><div><h3 className="text-lg font-bold">구글 시트 연결</h3><p className="text-sm text-muted-foreground mt-1">마지막 동기화: {lastSync}</p></div></div><span className={`rounded-full px-3 py-1.5 text-sm font-medium ${sync?.configured?'bg-emerald-50 text-emerald-700':'bg-muted text-muted-foreground'}`}>{sync?.configured?'연결코드 발급됨':'연결 설정 전'}</span></CardContent></Card>
    <div className="grid lg:grid-cols-2 gap-5 items-start">
     <Card className={shell}><CardHeader className="border-b border-border/60 bg-muted/20 rounded-t-2xl"><CardTitle className="text-lg flex items-center gap-2"><Link2 className="h-5 w-5 text-primary" aria-hidden="true" />처음 연결하기</CardTitle></CardHeader><CardContent className="p-5 space-y-5 text-sm"><p className="text-muted-foreground leading-relaxed">시트와 앱의 학생 정보·잔여횟수를 동기화하고, 재등록과 홀딩 내역도 반영합니다. 양쪽에서 같은 값을 수정하면 충돌로 남겨 확인할 수 있습니다.</p><ol className="list-decimal pl-5 space-y-4 leading-relaxed marker:font-semibold marker:text-primary"><li>구글 시트의 <strong>확장 프로그램 → Apps Script</strong>를 엽니다.</li><li>새 스크립트 파일에 코드를 붙여넣고 저장한 뒤, 함수 목록에서 <strong>installTheBoxMenu</strong>를 선택해 실행하고 권한을 승인합니다.<a className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-border/70 px-3 py-2 font-medium text-primary hover:bg-muted/40" href="/integration/apps-script.gs" download="TheBox-Sync.gs"><Download className="h-4 w-4" aria-hidden="true" />연결 스크립트 다운로드</a></li><li>시트로 돌아와 새로고침한 뒤 <strong>더박스 연결 → 연결 설정</strong>을 실행합니다.</li><li>발급한 연결코드를 복사해 설정 창에 붙여넣습니다.</li><li>먼저 <strong>연결 확인 (읽기 전용)</strong>을 실행합니다. 검사를 통과하면 <strong>처음 동기화</strong> 후 <strong>자동 동기화 켜기</strong>를 선택합니다.</li></ol></CardContent></Card>

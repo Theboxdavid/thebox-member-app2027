@@ -85,10 +85,21 @@ context.UrlFetchApp.fetch=normalFetch;sheet.rows.splice(1,1);sync();assert.equal
 // Read one displayed snapshot rather than independently reading raw and displayed grids.
 const getRangeBefore=sheet.getRange.bind(sheet);let rawReads=0;sheet.getRange=(...args)=>{const range=getRangeBefore(...args);return {...range,getValues(){rawReads++;return range.getValues();},getDisplayValues(){return range.getDisplayValues();}};};
 sync();assert.equal(rawReads,0);sheet.getRange=getRangeBefore;
+// A published web app accepts a signed trigger, never anonymous calls.
+context.ContentService={MimeType:{JSON:'json'},createTextOutput:content=>({setMimeType(){return this;},getContent:()=>content})};
+properties.THEBOX_TRIGGER_TOKEN='a'.repeat(64);const originalSync=context.syncTheBox;let remoteRuns=0;
+context.syncTheBox=()=>{remoteRuns++;return {state:'completed',checked:2,changed:1,conflicts:0,errors:[],version:context.TB_SYNC_VERSION};};
+const post=body=>JSON.parse(context.doPost({postData:{contents:JSON.stringify(body)}}).getContent());
+assert.equal(post({action:'thebox.sync',token:'wrong',requestId:'test-request-123'}).state,'failed');assert.equal(remoteRuns,0);
+assert.equal(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,requestId:'test-request-123'}).state,'completed');assert.equal(remoteRuns,1);
+context.syncTheBox=()=>({state:'busy',version:context.TB_SYNC_VERSION});assert.equal(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,requestId:'test-request-124'}).state,'busy');
+context.syncTheBox=()=>{throw new Error('failed '+properties.THEBOX_TRIGGER_TOKEN);};assert(!JSON.stringify(post({action:'thebox.sync',token:properties.THEBOX_TRIGGER_TOKEN,requestId:'test-request-125'})).includes(properties.THEBOX_TRIGGER_TOKEN));context.syncTheBox=originalSync;
+assert.equal(JSON.parse(context.doGet().getContent()).version,context.TB_SYNC_VERSION);
+const originalApi=context.tbApi_;let registered=null;context.ScriptApp.getService=()=>({getUrl:()=> 'https://script.google.com/macros/s/AKfycb-example-deployment-id/exec'});context.tbApi_=(path,body)=>{registered={path,body};return {connected:true};};context.connectTheBoxWebSync();assert.equal(registered.path,'/api/sync/web-app');assert.equal(registered.body.token,properties.THEBOX_TRIGGER_TOKEN);assert.equal(properties.THEBOX_SYNC_KEY,'x');context.ScriptApp.getService=()=>({getUrl:()=>null});assert.throws(()=>context.connectTheBoxWebSync(),/웹 앱/);context.tbApi_=originalApi;
 const beforeReview=JSON.stringify({rows:sheet.rows,state});
 const review=context.tbReviewSheet_(sheet,structuredClone(state));assert.equal(review.count,2);assert.equal(JSON.stringify({rows:sheet.rows,state}),beforeReview);
 const duplicateRows=structuredClone(sheet.rows);duplicateRows.push([...duplicateRows[1]]);const duplicate=new Sheet(duplicateRows);
 assert.throws(()=>context.tbReviewSheet_(duplicate,structuredClone(state)),/중복 행/);
 const duplicatePhones=structuredClone(sheet.rows);duplicatePhones.push([...duplicatePhones[1]]);duplicatePhones.at(-1)[10]='different-id';assert.throws(()=>context.tbReviewSheet_(new Sheet(duplicatePhones),structuredClone(state)),/중복 행/);
 const beforeDuplicate=JSON.stringify(state),beforeId=nextId;sheets['학생정보']=duplicate;assert.throws(()=>sync(),/중복 행/);assert.equal(JSON.stringify(state),beforeDuplicate);assert.equal(nextId,beforeId);
-console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes, edits during uploads preserved and retried, moved rows protected, one consistent display snapshot.');
+console.log('Passed Apps Script simulation: initial ID matching, sheet-to-app edits, app-to-sheet edits, conflict preservation, renewal pull-before-push, stable new IDs, hold export, time/day formatting equivalence, missing consent requested outside error handling, failed checks reported as failures, existing onOpen/triggers preserved, read-only connection review and duplicate rows blocked before any data or ID changes, edits during uploads preserved and retried, moved rows protected, one consistent display snapshot, signed web-app triggers, setup registration and rejected anonymous execution.');
