@@ -1,5 +1,6 @@
 import assets from './public-assets.json';
 import {sharedState,writeContent,addPhoto,deletePhoto,photoResponse} from './content.js';
+import {uploadTopicDocument,topicDocumentResponse} from './topic-documents.js';
 import {balanceHistory} from './balance-history.js';
 import {manualSyncStatus,registerManualSync,runManualSync,clearManualSync} from './manual-sync.js';
 import {studentAttendance} from './student-attendance.js';
@@ -48,6 +49,8 @@ const router = {
    try{
     await ensureSeed(DB);
     if(path==='/api/content'&&request.method==='GET')return json(await sharedState(DB));
+    const topicDocument=path.match(/^\/api\/topic-documents\/([a-f0-9-]{36})$/);
+    if(topicDocument&&['GET','HEAD'].includes(request.method))return await topicDocumentResponse(DB,env.BUCKET,topicDocument[1],request.method==='HEAD');
     const media=path.match(/^\/api\/media\/([a-f0-9-]{36})$/);
     if(media&&['GET','HEAD'].includes(request.method))return await photoResponse(DB,env.BUCKET,media[1],request.method==='HEAD');
     if(path.startsWith('/api/sync/')){
@@ -100,6 +103,7 @@ const router = {
     }
     if(path.startsWith('/api/admin/')){
      if(!await isOwner(request,DB,env)||await sessionId(request,DB,true)!=='__admin')return json({error:'관리자 로그인 후 이용해주세요.'},401);
+     if(path==='/api/admin/topic-documents'&&request.method==='POST'){const r=await uploadTopicDocument(DB,env.BUCKET,request);return json(r,r.status);}
      const content=path.match(/^\/api\/admin\/content\/(topic|notices)$/);
      if(content&&request.method==='PUT'){const r=await writeContent(DB,content[1],await readInput(request,1048576));return json(r,r.status);}
      if(path==='/api/admin/gallery'&&request.method==='POST'){const r=await addPhoto(DB,env.BUCKET,request);return json(r,r.status);}
@@ -176,3 +180,4 @@ const router = {
 };
 
 export default router;
+

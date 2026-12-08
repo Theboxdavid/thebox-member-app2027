@@ -72,6 +72,8 @@
     "vaul": "^1.1.2",
     "vite": "catalog:",
     "wouter": "^3.3.5",
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "pdfjs-dist": "6.5.438",
+    "react-test-renderer": "19.1.0"
   }
 }

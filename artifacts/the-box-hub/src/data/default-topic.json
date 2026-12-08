@@ -1,84 +1,92 @@
 {
   "sessions": [
     {
-      "title": "Coachella 2026 Music Festival Experience",
-      "desc": "Discussing the cultural impact and experiences of the world's most famous music festival.",
-      "pdf": "assets/topics/coachella-2026.pdf",
+      "title": "화·토요일 · 회식: 어디까지 가야 할까?",
+      "desc": "How Far Does a Team Dinner Go? 회식 참석부터 2차, 술 권유와 귀가 시간까지, 편안하게 내 의사를 전하는 방법을 이야기합니다.",
+      "pdf": "/assets/topics/team-dinner-42.pdf",
       "words": [
         [
-          "Lineup",
-          "라인업 (출연진)"
+          "a team dinner",
+          "회식"
         ],
         [
-          "Headliner",
-          "헤드라이너 (주요 출연자)"
+          "the second round",
+          "2차"
         ],
         [
-          "Atmosphere",
-          "분위기"
+          "slip out early",
+          "먼저 자리를 뜨다"
         ],
         [
-          "Unforgettable",
-          "잊을 수 없는"
+          "top up someone's glass",
+          "잔을 채워 주다"
         ],
         [
-          "Exhausted",
-          "기진맥진한"
+          "turn down a drink",
+          "술을 거절하다"
+        ],
+        [
+          "call it a night",
+          "그만하고 마무리하다"
         ]
       ],
       "phrases": [
         [
-          "I can't wait to see the lineup.",
-          "라인업이 너무 기대돼요."
+          "I have something early tomorrow, so I'll head off after this round.",
+          "내일 일찍 일이 있어서 이번 차수까지만 할게요."
         ],
         [
-          "The atmosphere was absolutely electric.",
-          "분위기가 정말 열광적이었어요."
+          "I'm not drinking tonight, but I'll stay for the food.",
+          "오늘은 술은 안 마시고 밥만 같이 먹을게요."
         ],
         [
-          "It was an unforgettable experience.",
-          "잊을 수 없는 경험이었어요."
+          "Honestly, I like it better when it ends early.",
+          "솔직히 일찍 끝나는 쪽이 더 좋아요."
         ]
       ]
     },
     {
-      "title": "Many People Will Be Overweight in 2050",
-      "desc": "Exploring future health trends, dietary habits, and the global obesity epidemic.",
-      "pdf": "assets/topics/overweight-2050.pdf",
+      "title": "수요일 · 집에 초대한다는 것",
+      "desc": "Having People Over 집에 친구를 초대할 때의 준비, 집들이 선물과 집 구경, 늦은 시간 자연스럽게 자리를 마무리하는 방법을 이야기합니다.",
+      "pdf": "/assets/topics/having-people-over-47.pdf",
       "words": [
         [
-          "Overweight",
-          "과체중의"
+          "have someone over",
+          "집에 초대하다"
         ],
         [
-          "Epidemic",
-          "유행병, 확산"
+          "tidy up",
+          "치우다"
         ],
         [
-          "Sedentary",
-          "주로 앉아서 지내는"
+          "a housewarming",
+          "집들이"
         ],
         [
-          "Nutritious",
-          "영양분이 많은"
+          "show someone around",
+          "집을 구경시켜 주다"
         ],
         [
-          "Portion",
-          "1인분"
+          "bring something along",
+          "뭔가 사 가다"
+        ],
+        [
+          "make yourself at home",
+          "편하게 있으세요"
         ]
       ],
       "phrases": [
         [
-          "We need to adopt healthier habits.",
-          "우리는 더 건강한 습관을 들여야 합니다."
+          "Come over sometime, but give me a day's notice.",
+          "언제 한번 오세요. 하루 전에만 말해 주시고요."
         ],
         [
-          "Leading a sedentary lifestyle is dangerous.",
-          "주로 앉아서 생활하는 것은 위험합니다."
+          "Sorry about the mess.",
+          "좀 어질러져 있어요."
         ],
         [
-          "Portion control is key to losing weight.",
-          "식사량 조절이 체중 감량의 핵심입니다."
+          "I've got an early start, so let's wrap up soon.",
+          "제가 내일 일찍 나가서, 슬슬 정리할게요."
         ]
       ]
     }
