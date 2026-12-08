@@ -9,6 +9,7 @@ const parsed=parser.parseTopicPdf(fixture,'47. 집에 초대한다는 것.pdf');
 assert.deepEqual(parser.textToPairs(parser.pairsToText(parsed.words),'단어'),parsed.words);assert.throws(()=>parser.textToPairs('incomplete','단어'),/영어 \| 뜻/);
 const spaced=fixture.map(l=>/^[A-Z ]+$/.test(l)?l.replace(/\s/g,'').split('').join(' '):l);assert.equal(parser.parseTopicPdf(spaced,'lesson.pdf').words.length,6);assert.equal(parser.parseTopicPdf(spaced,'lesson.pdf').phrases.length,3);
 const sorted=parser.pdfTextLines([{str:'right',transform:[1,0,0,10,100,20]},{str:'next line',transform:[1,0,0,10,10,10]},{str:'left',transform:[1,0,0,10,10,20]}]);assert.deepEqual(sorted,['left right','next line']);
+assert.deepEqual(parser.pdfTextLines([{str:'2',width:5,transform:[1,0,0,8,10,20]},{str:'차',width:8,transform:[1,0,0,8,15,20]},{str:'회식',width:16,transform:[1,0,0,8,26,20]}]),['2차 회식']);
 if(process.argv.length>2){
  const appRequire=createRequire(new URL('../artifacts/the-box-hub/package.json',import.meta.url)),pdfjs=await import(appRequire.resolve('pdfjs-dist/legacy/build/pdf.mjs'));
  for(const file of process.argv.slice(2)){

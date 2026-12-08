@@ -5,11 +5,15 @@ export function checkTopicPdf(file:{name:string;size:number}){
  if(!file.size)throw new Error('빈 파일은 올릴 수 없습니다.');
  if(file.size>MAX_TOPIC_PDF_SIZE)throw new Error('PDF는 10MB 이하로 올려주세요.');
 }
-export interface PdfTextItem{str:string;transform:number[];height?:number;}
+export interface PdfTextItem{str:string;transform:number[];height?:number;width?:number;}
 export function pdfTextLines(items:PdfTextItem[]):string[]{
- const lines:{y:number;items:{x:number;str:string}[]}[]=[];
- for(const item of items){if(!item.str.trim())continue;const x=item.transform[4]||0,y=item.transform[5]||0;let line=lines.find(l=>Math.abs(l.y-y)<2.5);if(!line){line={y,items:[]};lines.push(line);}line.items.push({x,str:item.str});}
- return lines.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>a.x-b.x).map(i=>i.str).join(' ').replace(/\s+/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim());
+ const lines:{y:number;items:{x:number;str:string;width?:number;font:number}[]}[]=[];
+ for(const item of items){if(!item.str.trim())continue;const x=item.transform[4]||0,y=item.transform[5]||0;let line=lines.find(l=>Math.abs(l.y-y)<2.5);if(!line){line={y,items:[]};lines.push(line);}line.items.push({x,str:item.str,width:item.width,font:Math.abs(item.transform[3])||item.height||8});}
+ return lines.sort((a,b)=>b.y-a.y).map(line=>{
+  const items=line.items.sort((a,b)=>a.x-b.x);let text='';
+  items.forEach((item,index)=>{const previous=items[index-1],gap=previous&&previous.width!==undefined?item.x-previous.x-previous.width:Infinity;const separate=previous&&gap>Math.max(.6,Math.min(previous.font,item.font)*.16)&&!(/\s$/.test(text)||/^\s/.test(item.str));text+=(separate?' ':'')+item.str;});
+  return text.replace(/\s+/g,' ').replace(/\s+([.,!?;:])/g,'$1').trim();
+ });
 }
 const compact=(text:string)=>text.replace(/\s+/g,' ').trim();
 // Designed headings are often returned as "W O R D S Y O U ..." by PDF.js.
