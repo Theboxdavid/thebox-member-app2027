@@ -1,5 +1,6 @@
 import {teacherWrites} from './assignments.js';
 import {attendanceRows} from './attendance.js';
+import {runningRosterJob,recordRosterBatch} from './roster-sync.js';
 import {allProfiles,profile,studentData,sheetFields,sha256,hashPassword,randomToken} from './data.js';
 export async function rotateSyncKey(DB) {
  const key=randomToken();
@@ -43,6 +44,7 @@ function normalize(input) {
 }
 export async function applySync(DB,input) {
  if(!Array.isArray(input?.students)||input.students.length>200)return {status:400,error:'한 번에 200명 이하의 학생 데이터를 보내주세요.'};
+ const rosterJob=await runningRosterJob(DB);
  const ids=new Map(),phones=new Map(),logins=new Map();
  for(const row of input.students){
   ids.set(row.id,(ids.get(row.id)||0)+1);
@@ -96,5 +98,6 @@ export async function applySync(DB,input) {
   }catch(error){results.push({id:item.id,status:'conflict',error:String(error.message).includes('UNIQUE')?'회원번호·전화번호·아이디가 다른 학생과 중복됩니다.':error.message});}
  }
  const value=new Date().toISOString();await DB.prepare("INSERT INTO app_settings (key,value) VALUES ('last_sheet_sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(value).run();
+ await recordRosterBatch(DB,rosterJob,input.students,results);
  return {status:200,results,lastSync:value};
 }

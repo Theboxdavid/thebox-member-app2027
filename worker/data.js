@@ -1,6 +1,8 @@
 import originalMembers from './seed-members.json';
 import {seedTeachers} from './assignments.js';
 import testMember from './test-member.json';
+import rosterRepair from './reviewed-roster.json';
+import {applyReviewedRosterRepair} from './roster-sync.js';
 export const ownerId = 'local-preview-owner';
 const SELECT_FIELDS=['name','phone','course','className','classDays','classTime','paidCount','remainingCount','purchaseMonths','passId','status','teachers'];
 export function sheetFields(student,phone) {
@@ -10,7 +12,7 @@ export function sheetFields(student,phone) {
 const initialization = new WeakMap();
 export async function ensureSeed(DB) {
  let pending=initialization.get(DB);
- if(!pending){pending=seedDatabase(DB).then(()=>seedTeachers(DB)).catch(error=>{initialization.delete(DB);throw error;});initialization.set(DB,pending);}
+ if(!pending){pending=seedDatabase(DB).then(()=>seedTeachers(DB)).then(()=>applyReviewedRosterRepair(DB,rosterRepair)).catch(error=>{initialization.delete(DB);throw error;});initialization.set(DB,pending);}
  await pending;
 }
 async function seedDatabase(DB) {
@@ -82,3 +84,4 @@ export async function renewPass(DB,id,input) {
  const repeated=await DB.prepare('SELECT id,member_id FROM member_passes WHERE operation_key=?').bind(input.operationKey).first();
  return repeated?.member_id===id?{status:200,passId:repeated.id,duplicate:true}:{status:409,error:'다른 수정이 먼저 반영되었습니다. 다시 확인해주세요.'};
 }
+

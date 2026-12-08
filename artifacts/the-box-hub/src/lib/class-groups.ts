@@ -32,7 +32,10 @@ export function groupByClass<T extends ClassMember>(members: readonly T[]): Clas
     const title = text(member.className), course = text(member.course);
     // Individual attendance schedules do not define a separately named class.
     // Missing class names retain the schedule fallback; never infer a named class.
-    const key = JSON.stringify(title ? ['class', course, title] : ['unassigned', course, formatClassDays(member.classDays), formatClassTime(member.classTime)]);
+    // The sheet reuses teacher/level names for distinct time slots (e.g. 11:00
+    // weekends and 20:00 weekdays). Keep individual day variants together.
+    const genericLevel = /^(서영|지연)(?:\s*쌤|\s*선생님)?\s*(기초|초급|중급|고급)반$/.test(title);
+    const key = JSON.stringify(title ? ['class', course, title, ...(genericLevel ? [formatClassTime(member.classTime)] : [])] : ['unassigned', course, formatClassDays(member.classDays), formatClassTime(member.classTime)]);
     if (!groups.has(key)) groups.set(key, {key, title: title || '반 미지정', course, days: '', time: '', students: []});
     groups.get(key)!.students.push(member);
   }

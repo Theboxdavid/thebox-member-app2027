@@ -11,7 +11,7 @@ import {Users,BookOpen,GraduationCap,PauseCircle,RefreshCw,Search,CalendarDays,C
 interface Holding{allowance:number|null;used:number;remaining:number|null;}
 interface Member{id:string;name:string;phone:string|null;course:string|null;className:string|null;classDays:string|null;classTime:string;paidCount:number|null;remainingCount:number|null;purchaseMonths:number|null;passId:string;revision:number;teachers:string|null;isTest?:boolean;status?:string|null;holding:Holding;}
 interface Hold{id:string;memberId:string;name:string;classDate:string;reason:string;cancelledAt:string|null;course:string|null;requestedAt:string;}
-interface ManualRun{state:string;startedAt?:string;finishedAt?:string;checked?:number;changed?:number;conflicts?:number;message?:string;}
+interface ManualRun{state:string;startedAt?:string;finishedAt?:string;checked?:number;changed?:number;conflicts?:number;archived?:number;archiveSkipped?:number;rosterReconciled?:boolean;message?:string;}
 interface SyncInfo{lastSync:string|null;configured:boolean;manual?:{connected:boolean;version:string|null;lastRun:ManualRun|null};}
 type Tab='students'|'holds'|'changes'|'sync';
 export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
@@ -63,7 +63,7 @@ export default function MemberAdmin({initialTab='students'}:{initialTab?:Tab}){
   if(syncing)return;
   if(!sync?.manual?.connected){setTab('sync');closeMember();setMessage('사이트 동기화를 한 번 연결하면 이 버튼에서 바로 실행할 수 있습니다. 아래 연결 안내를 확인해주세요.');return;}
   setSyncing(true);setError('');setMessage('');
-  try{const r=await adminRequest('/api/admin/sync/run',{method:'POST'});await load();if(r.run.state==='conflicts')setError(`일부 항목을 확인해주세요. 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 확인 필요 ${r.run.conflicts}건. 시트의 앱_동기화로그에서 상세 내용을 확인할 수 있습니다.`);else setMessage(`동기화 완료 · 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 충돌 0건`);}
+  try{const r=await adminRequest('/api/admin/sync/run',{method:'POST'});await load();if(r.run.state==='conflicts')setError(`일부 항목을 확인해주세요. 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 확인 필요 ${r.run.conflicts}건. 시트의 앱_동기화로그에서 상세 내용을 확인할 수 있습니다.`);else setMessage(`동기화 완료 · 학생 ${r.run.checked}명 확인 · 변경 ${r.run.changed}명 · 명단 제외 ${r.run.archived||0}명 · 충돌 0건${r.run.message?' · '+r.run.message:''}`);}
   catch(e){await load();setError(e instanceof Error?e.message:'동기화를 완료하지 못했습니다.');}
   finally{setSyncing(false);}
  }

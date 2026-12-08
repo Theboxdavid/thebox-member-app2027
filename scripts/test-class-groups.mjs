@@ -15,4 +15,10 @@ assert.equal(groupByClass([{...regular,className:null}])[0].title,'반 미지정
 assert.equal(groupByClass([regular,{...regular,classDays:null,classTime:null}]).length,1);
 assert.equal(formatClassDays('수요일 / 월요일,월'),'월,수');assert.equal(formatClassTime('9:00:00'),'09:00');assert.equal(formatClassDays(null),'요일 확인 필요');assert.equal(formatClassTime(null),'시간 확인 필요');
 assert.deepEqual(groupByClass([]),[]);
+const morning={...regular,className:'지연 초급반',classDays:'토,일',classTime:'11:00'};
+const shifted={...morning,id:'individual-days',classDays:'수,토'};
+const evening={...regular,className:'지연 초급반',classTime:'20:00'};
+groups=groupByClass([morning,shifted,evening]);assert.equal(groups.length,2);
+assert.equal(groups.find(g=>g.time==='11:00').students.length,2);assert.equal(groups.find(g=>g.time==='20:00').students.length,1);
+assert.equal(groupByClass([{...regular,className:'서영 기초반(월수)'},{...otherSchedule,className:'서영 기초반(월수)'}]).length,1);
 console.log('Passed: one named class across individual schedules, unchanged student schedules, distinct courses/classes, unnamed-class fallback, whitespace and schedule formatting.');

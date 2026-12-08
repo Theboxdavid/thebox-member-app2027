@@ -62,3 +62,7 @@ worker/public-assets.json
 *.sqlite-*
 *.xlsx
 *.pdf
+
+# Reviewed private roster maintenance snapshots
+worker/reviewed-roster.json
+
